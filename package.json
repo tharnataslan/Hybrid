@@ -1,0 +1,1 @@
+{"name":"fitness-tracker","version":"1.0.0","private":true,"scripts":{"start":"npx --yes serve . -l 3000","vendor":"cp node_modules/@supabase/supabase-js/dist/umd/supabase.js vendor/supabase.js","icons":"python3 scripts/make_icons.py"},"devDependencies":{"@supabase/supabase-js":"2.120.0"}}
