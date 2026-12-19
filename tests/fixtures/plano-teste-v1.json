@@ -1,0 +1,47 @@
+{
+  "versao": "1.0",
+  "plano_id": "TESTE-2026-12",
+  "revisao": 1,
+  "nome": "Plano de teste automatizado (fictício)",
+  "periodo": { "inicio": "2026-12-14", "fim": "2026-12-27" },
+  "catalogos": { "exercicios": "HYBRID-EXERCICIOS-ESSENCIAL-V1", "taco": "TACO4-2011-T1-V1" },
+  "modulos": {
+    "musculacao": {
+      "modelos": [
+        { "id": "treino_a", "nome": "Treino A", "exercicios": [
+          { "id": "ex1", "exercicio_id": "HYB-EX-001", "series": [
+            { "id": "s1", "tipo": "aquecimento", "repeticoes_min": 12, "repeticoes_max": 12, "carga_kg": 20 },
+            { "id": "s2", "tipo": "normal", "repeticoes_min": 8, "repeticoes_max": 12, "carga_kg": 40 },
+            { "id": "s3", "tipo": "ate_falha", "repeticoes_min": 8, "repeticoes_max": 12, "carga_kg": 40 } ] },
+          { "id": "ex2", "exercicio_id": "HYB-EX-004", "series": [
+            { "id": "s1", "tipo": "normal", "repeticoes_min": 10, "repeticoes_max": 10, "carga_kg": null } ] } ] }
+      ],
+      "semana": { "seg": ["treino_a"], "ter": [], "qua": [], "qui": ["treino_a"], "sex": [], "sab": [], "dom": [] },
+      "excecoes": { "2026-12-17": [] }
+    },
+    "corrida": {
+      "modelos": [
+        { "id": "tiros", "nome": "Tiros de 400 m", "tipo": "intervalado", "distancia_m": 6400, "ritmo_s_km": null, "blocos": [
+          { "id": "b1", "tipo": "aquecimento", "repeticoes": 1, "distancia_m": 2000, "duracao_s": null },
+          { "id": "b2", "tipo": "trabalho", "repeticoes": 6, "distancia_m": 400, "duracao_s": null, "ritmo_s_km": 270, "recuperacao": { "distancia_m": 200, "duracao_s": null } },
+          { "id": "b3", "tipo": "desaquecimento", "repeticoes": 1, "distancia_m": 1000, "duracao_s": null } ] }
+      ],
+      "semana": { "seg": [], "ter": ["tiros"], "qua": [], "qui": [], "sex": [], "sab": [], "dom": [] },
+      "excecoes": {}
+    },
+    "alimentacao": {
+      "modelos": [
+        { "id": "almoco", "nome": "Almoço", "horario": "12:00", "alimentos": [
+          { "id": "a1", "alimento_id": "TACO4-001", "quantidade_g": 150 },
+          { "id": "a2", "alimento_id": "TACO4-301", "quantidade_g": 120 } ] }
+      ],
+      "semana": { "seg": ["almoco"], "ter": ["almoco"], "qua": ["almoco"], "qui": ["almoco"], "sex": ["almoco"], "sab": ["almoco"], "dom": ["almoco"] },
+      "excecoes": {}
+    },
+    "hidratacao": {
+      "modelos": [ { "id": "agua3", "meta_ml": 3000 } ],
+      "semana": { "seg": ["agua3"], "ter": ["agua3"], "qua": ["agua3"], "qui": ["agua3"], "sex": ["agua3"], "sab": ["agua3"], "dom": ["agua3"] },
+      "excecoes": {}
+    }
+  }
+}

@@ -71,7 +71,7 @@ export async function signOut() {
 async function countPending() { set({ pending: (await db.outbox()).length }); }
 
 function localRecord(store, id) {
-  if (store === 'kv') { const v = { settings: state.settings, meta: state.meta, versions: state.versions }[id]; return v === undefined ? null : { key: id, value: v }; }
+  if (store === 'kv') { const v = { settings: state.settings, meta: state.meta, versions: state.versions, profile: state.profile, customExercises: state.customExercises }[id]; return v === undefined ? null : { key: id, value: v }; }
   if (store === 'days') return state.days[id] || null;
   return state[store].find(x => x.id === id) || null;
 }

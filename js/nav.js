@@ -18,4 +18,5 @@ export function bindActions(root) {
   };
   root.addEventListener('click', e => run(e, 'click'));
   root.addEventListener('change', e => run(e, 'change'));
+  root.addEventListener('input', e => run(e, 'input'));
 }

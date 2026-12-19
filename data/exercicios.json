@@ -1,0 +1,1109 @@
+{
+  "catalogo_id": "HYBRID-EXERCICIOS-ESSENCIAL-V1",
+  "versao_formato": "1.0",
+  "idioma": "pt-BR",
+  "total_exercicios": 125,
+  "grupos": {
+    "Peito": 16,
+    "Costas": 21,
+    "Ombros": 15,
+    "Bíceps": 8,
+    "Bíceps e antebraço": 3,
+    "Tríceps": 11,
+    "Antebraços": 3,
+    "Pernas": 20,
+    "Glúteos": 11,
+    "Panturrilhas": 5,
+    "Abdômen": 10,
+    "Quadril": 2
+  },
+  "musculo_para_grupo": {
+    "Peitorais": "Peito",
+    "Grande dorsal": "Costas",
+    "Romboides e trapézio médio": "Costas",
+    "Trapézio superior": "Costas",
+    "Deltoide anterior": "Ombros",
+    "Deltoide lateral": "Ombros",
+    "Deltoide posterior": "Ombros",
+    "Manguito rotador": "Ombros",
+    "Bíceps braquial": "Bíceps",
+    "Braquial e braquiorradial": "Bíceps e antebraço",
+    "Tríceps braquial": "Tríceps",
+    "Flexores do antebraço": "Antebraços",
+    "Extensores do antebraço": "Antebraços",
+    "Quadríceps": "Pernas",
+    "Isquiotibiais": "Pernas",
+    "Glúteo máximo": "Glúteos",
+    "Glúteo médio e mínimo": "Glúteos",
+    "Adutores": "Pernas",
+    "Gastrocnêmio": "Panturrilhas",
+    "Sóleo": "Panturrilhas",
+    "Reto abdominal": "Abdômen",
+    "Oblíquos": "Abdômen",
+    "Musculatura estabilizadora do tronco": "Abdômen",
+    "Flexores do quadril": "Quadril",
+    "Eretores da coluna": "Costas"
+  },
+  "equipamentos_disponiveis": [
+    "Banco",
+    "Banco Scott",
+    "Banco romano",
+    "Barra",
+    "Barra W",
+    "Barra fixa",
+    "Elástico",
+    "Halteres",
+    "Máquina",
+    "Paralelas",
+    "Peso corporal",
+    "Polia",
+    "Roda abdominal",
+    "Smith"
+  ],
+  "classificacao": "Categoria predominante para busca e gráficos, não descrição biomecânica exclusiva; exercícios compostos podem envolver diversos músculos. Corpo inteiro é uma categoria funcional.",
+  "fontes_referencia": [
+    {
+      "nome": "American Council on Exercise (ACE) — Exercise Library",
+      "url": "https://www.acefitness.org/resources/everyone/exercise-library/"
+    },
+    {
+      "nome": "StrengthLog — Exercise Directory",
+      "url": "https://www.strengthlog.com/exercise-directory/"
+    }
+  ],
+  "exercicios": [
+    {
+      "id": "HYB-EX-001",
+      "nome": "Supino reto com barra",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Barra",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-002",
+      "nome": "Supino inclinado com barra",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Barra",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-004",
+      "nome": "Supino reto com halteres",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-005",
+      "nome": "Supino inclinado com halteres",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-008",
+      "nome": "Supino reto no Smith",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Smith",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-009",
+      "nome": "Supino inclinado no Smith",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Smith",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-011",
+      "nome": "Supino horizontal na máquina",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-012",
+      "nome": "Supino inclinado na máquina",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-015",
+      "nome": "Crucifixo reto com halteres",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-016",
+      "nome": "Crucifixo inclinado com halteres",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-018",
+      "nome": "Crucifixo na máquina (peck deck)",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-021",
+      "nome": "Crossover na polia alta",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-023",
+      "nome": "Crossover na polia baixa",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-025",
+      "nome": "Flexão de braços tradicional",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-028",
+      "nome": "Flexão de braços com joelhos apoiados",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-030",
+      "nome": "Mergulho nas paralelas com foco peitoral",
+      "musculo_principal": "Peitorais",
+      "equipamentos": [
+        "Paralelas",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-032",
+      "nome": "Barra fixa pronada",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Barra fixa",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-033",
+      "nome": "Barra fixa supinada",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Barra fixa",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-034",
+      "nome": "Barra fixa com pegada neutra",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Barra fixa",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-035",
+      "nome": "Barra fixa assistida na máquina",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-038",
+      "nome": "Puxada alta com pegada pronada",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-039",
+      "nome": "Puxada alta com pegada supinada",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-040",
+      "nome": "Puxada alta com pegada neutra",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-042",
+      "nome": "Puxada alta com triângulo",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-044",
+      "nome": "Pulldown com braços estendidos",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-047",
+      "nome": "Remada unilateral com halter (serrote)",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-048",
+      "nome": "Remada baixa com triângulo",
+      "musculo_principal": "Grande dorsal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-055",
+      "nome": "Remada curvada pronada com barra",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-056",
+      "nome": "Remada curvada supinada com barra",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-059",
+      "nome": "Remada com halteres apoiada no banco inclinado",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-060",
+      "nome": "Remada cavalinho com apoio peitoral",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-062",
+      "nome": "Remada baixa com barra e pegada aberta",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-063",
+      "nome": "Remada sentada com apoio peitoral",
+      "musculo_principal": "Romboides e trapézio médio",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-069",
+      "nome": "Encolhimento de ombros com barra",
+      "musculo_principal": "Trapézio superior",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-070",
+      "nome": "Encolhimento de ombros com halteres",
+      "musculo_principal": "Trapézio superior",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-074",
+      "nome": "Desenvolvimento militar com barra em pé",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-076",
+      "nome": "Desenvolvimento sentado com halteres",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-078",
+      "nome": "Desenvolvimento Arnold",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-079",
+      "nome": "Desenvolvimento no Smith",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Smith",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-080",
+      "nome": "Desenvolvimento na máquina",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-085",
+      "nome": "Elevação frontal com halteres",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-088",
+      "nome": "Elevação frontal na polia",
+      "musculo_principal": "Deltoide anterior",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-091",
+      "nome": "Elevação lateral com halteres em pé",
+      "musculo_principal": "Deltoide lateral",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-094",
+      "nome": "Elevação lateral unilateral na polia",
+      "musculo_principal": "Deltoide lateral",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-095",
+      "nome": "Elevação lateral na máquina",
+      "musculo_principal": "Deltoide lateral",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-099",
+      "nome": "Crucifixo inverso com halteres curvado",
+      "musculo_principal": "Deltoide posterior",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-101",
+      "nome": "Crucifixo inverso na máquina",
+      "musculo_principal": "Deltoide posterior",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-102",
+      "nome": "Crucifixo inverso na polia",
+      "musculo_principal": "Deltoide posterior",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-104",
+      "nome": "Face pull na polia",
+      "musculo_principal": "Deltoide posterior",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-110",
+      "nome": "Rotação externa de ombro com elástico",
+      "musculo_principal": "Manguito rotador",
+      "equipamentos": [
+        "Elástico"
+      ]
+    },
+    {
+      "id": "HYB-EX-113",
+      "nome": "Rosca direta com barra reta",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-114",
+      "nome": "Rosca direta com barra W",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Barra W"
+      ]
+    },
+    {
+      "id": "HYB-EX-116",
+      "nome": "Rosca alternada com halteres",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-117",
+      "nome": "Rosca inclinada com halteres",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-118",
+      "nome": "Rosca concentrada com halter",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-119",
+      "nome": "Rosca Scott com barra W",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Barra W",
+        "Banco Scott"
+      ]
+    },
+    {
+      "id": "HYB-EX-121",
+      "nome": "Rosca Scott na máquina",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-122",
+      "nome": "Rosca direta na polia baixa",
+      "musculo_principal": "Bíceps braquial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-130",
+      "nome": "Rosca martelo simultânea com halteres",
+      "musculo_principal": "Braquial e braquiorradial",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-133",
+      "nome": "Rosca martelo na polia com corda",
+      "musculo_principal": "Braquial e braquiorradial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-136",
+      "nome": "Rosca inversa com barra W",
+      "musculo_principal": "Braquial e braquiorradial",
+      "equipamentos": [
+        "Barra W"
+      ]
+    },
+    {
+      "id": "HYB-EX-139",
+      "nome": "Tríceps na polia com corda",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-140",
+      "nome": "Tríceps na polia com barra reta",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-142",
+      "nome": "Tríceps unilateral na polia",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-145",
+      "nome": "Tríceps francês bilateral com halter",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-147",
+      "nome": "Tríceps francês na polia com corda",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-149",
+      "nome": "Tríceps testa com barra W",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Barra W",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-153",
+      "nome": "Tríceps coice com halter",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-155",
+      "nome": "Tríceps na máquina",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-156",
+      "nome": "Supino com pegada fechada",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Barra",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-157",
+      "nome": "Mergulho nas paralelas com foco tríceps",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Paralelas",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-159",
+      "nome": "Flexão de braços com pegada fechada",
+      "musculo_principal": "Tríceps braquial",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-161",
+      "nome": "Flexão de punho com barra",
+      "musculo_principal": "Flexores do antebraço",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-162",
+      "nome": "Flexão de punho com halter",
+      "musculo_principal": "Flexores do antebraço",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-168",
+      "nome": "Extensão de punho com halter",
+      "musculo_principal": "Extensores do antebraço",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-170",
+      "nome": "Agachamento livre com barra (barra alta)",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-171",
+      "nome": "Agachamento frontal com barra",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-173",
+      "nome": "Agachamento no Smith",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Smith"
+      ]
+    },
+    {
+      "id": "HYB-EX-174",
+      "nome": "Agachamento goblet com halter",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-177",
+      "nome": "Agachamento com peso corporal",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-179",
+      "nome": "Agachamento hack na máquina",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-183",
+      "nome": "Leg press 45 graus",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-184",
+      "nome": "Leg press horizontal",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-187",
+      "nome": "Cadeira extensora",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-189",
+      "nome": "Afundo com halteres",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-192",
+      "nome": "Afundo reverso com halteres",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-193",
+      "nome": "Passada caminhando com halteres",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-196",
+      "nome": "Agachamento búlgaro com halteres",
+      "musculo_principal": "Quadríceps",
+      "equipamentos": [
+        "Halteres",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-203",
+      "nome": "Levantamento terra romeno com barra",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-204",
+      "nome": "Levantamento terra romeno com halteres",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-208",
+      "nome": "Stiff com barra",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-209",
+      "nome": "Stiff com halteres",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-211",
+      "nome": "Mesa flexora",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-213",
+      "nome": "Cadeira flexora",
+      "musculo_principal": "Isquiotibiais",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-221",
+      "nome": "Elevação pélvica com barra (hip thrust)",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Barra",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-222",
+      "nome": "Elevação pélvica no Smith",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Smith",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-223",
+      "nome": "Elevação pélvica na máquina",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-227",
+      "nome": "Ponte de glúteos no solo",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-231",
+      "nome": "Extensão de quadril na polia (coice)",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-237",
+      "nome": "Levantamento terra convencional com barra",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-239",
+      "nome": "Levantamento terra sumô com barra",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Barra"
+      ]
+    },
+    {
+      "id": "HYB-EX-240",
+      "nome": "Agachamento sumô com halter",
+      "musculo_principal": "Glúteo máximo",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-242",
+      "nome": "Cadeira abdutora",
+      "musculo_principal": "Glúteo médio e mínimo",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-243",
+      "nome": "Abdução de quadril em pé na polia",
+      "musculo_principal": "Glúteo médio e mínimo",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-247",
+      "nome": "Caminhada lateral com miniband",
+      "musculo_principal": "Glúteo médio e mínimo",
+      "equipamentos": [
+        "Elástico"
+      ]
+    },
+    {
+      "id": "HYB-EX-251",
+      "nome": "Cadeira adutora",
+      "musculo_principal": "Adutores",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-257",
+      "nome": "Elevação de panturrilha em pé na máquina",
+      "musculo_principal": "Gastrocnêmio",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-258",
+      "nome": "Elevação de panturrilha em pé no Smith",
+      "musculo_principal": "Gastrocnêmio",
+      "equipamentos": [
+        "Smith"
+      ]
+    },
+    {
+      "id": "HYB-EX-259",
+      "nome": "Elevação de panturrilha em pé com halteres",
+      "musculo_principal": "Gastrocnêmio",
+      "equipamentos": [
+        "Halteres"
+      ]
+    },
+    {
+      "id": "HYB-EX-263",
+      "nome": "Elevação de panturrilha no leg press",
+      "musculo_principal": "Gastrocnêmio",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-265",
+      "nome": "Elevação de panturrilha sentado na máquina",
+      "musculo_principal": "Sóleo",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-272",
+      "nome": "Abdominal curto (crunch) no solo",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-274",
+      "nome": "Abdominal no banco declinado",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Peso corporal",
+        "Banco"
+      ]
+    },
+    {
+      "id": "HYB-EX-276",
+      "nome": "Abdominal na polia alta com corda",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Polia"
+      ]
+    },
+    {
+      "id": "HYB-EX-277",
+      "nome": "Abdominal na máquina",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Máquina"
+      ]
+    },
+    {
+      "id": "HYB-EX-278",
+      "nome": "Abdominal reverso no solo",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-281",
+      "nome": "Roda abdominal de joelhos",
+      "musculo_principal": "Reto abdominal",
+      "equipamentos": [
+        "Roda abdominal",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-284",
+      "nome": "Abdominal bicicleta",
+      "musculo_principal": "Oblíquos",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-286",
+      "nome": "Prancha lateral",
+      "musculo_principal": "Oblíquos",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-293",
+      "nome": "Prancha frontal com antebraços",
+      "musculo_principal": "Musculatura estabilizadora do tronco",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-299",
+      "nome": "Dead bug",
+      "musculo_principal": "Musculatura estabilizadora do tronco",
+      "equipamentos": [
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-305",
+      "nome": "Elevação de pernas suspenso na barra fixa",
+      "musculo_principal": "Flexores do quadril",
+      "equipamentos": [
+        "Barra fixa",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-306",
+      "nome": "Elevação de joelhos suspenso na barra fixa",
+      "musculo_principal": "Flexores do quadril",
+      "equipamentos": [
+        "Barra fixa",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-311",
+      "nome": "Extensão lombar no banco romano",
+      "musculo_principal": "Eretores da coluna",
+      "equipamentos": [
+        "Banco romano",
+        "Peso corporal"
+      ]
+    },
+    {
+      "id": "HYB-EX-313",
+      "nome": "Extensão lombar na máquina",
+      "musculo_principal": "Eretores da coluna",
+      "equipamentos": [
+        "Máquina"
+      ]
+    }
+  ],
+  "substitui_catalogo": "HYBRID-EXERCICIOS-V1",
+  "criterio": "Seleção essencial: prioriza exercícios comuns de academia e peso corporal. Não incluir, pesquisar ou oferecer automaticamente os registros descartados."
+}

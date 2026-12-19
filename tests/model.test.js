@@ -20,8 +20,9 @@ test('datas', () => {
 test('rotina gerada por dia da semana', () => {
   const s = mkState(basePlan());
   const mon = dayView(s, MON).items.map(i => i.kind + ':' + i.title);
-  assert.deepEqual(mon.slice(0, 2), ['strength:Peito e tríceps', 'run:Intervalado']);
+  // ordem obrigatória: alimentação, musculação, corrida, hábitos
   assert.equal(mon.filter(x => x.startsWith('meal')).length, 5);
+  assert.deepEqual(mon.slice(5), ['strength:Peito e tríceps', 'run:Intervalado (tiros)', 'habit:Mobilidade']);
   const tue = dayView(s, addDays(MON, 1)).items;
   assert.equal(tue.filter(i => i.kind === 'strength' || i.kind === 'run').length, 0);
   assert.equal(dayView(s, MON).waterGoal, 3500);

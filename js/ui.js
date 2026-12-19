@@ -25,6 +25,11 @@ const P = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14', upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
+  up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
+  file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
+  undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 };
 export const icon = (n, s = 20, w = 1.8) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 export const KIND_ICON = { strength: 'dumb', run: 'run', meal: 'meal', habit: 'habit', water: 'water' };
@@ -52,6 +57,7 @@ export const daysLabel = days => days.length === 7 ? 'Todos os dias' : !days.len
 let sheetClose = null;
 export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false } = {}) {
   closeSheet(true);
+  const tt = $('#toast'); if (tt) tt.classList.remove('on');
   const root = $('#sheet');
   root.innerHTML = `<div class="sheet-bg" data-close></div><form class="sheet${wide ? ' wide' : ''}" novalidate><div class="sheet-grab"></div><div class="sheet-h"><h3>${title}</h3><button type="button" class="icon-btn" data-close aria-label="Fechar">${icon('close', 18)}</button></div><div class="sheet-b">${html}<p class="form-err" role="alert"></p></div>${onSubmit ? `<div class="sheet-f">${secondary}<button class="btn primary" type="submit">${submitLabel}</button></div>` : ''}</form>`;
   root.classList.add('on');

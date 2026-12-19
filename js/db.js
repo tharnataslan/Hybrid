@@ -3,8 +3,10 @@
    "outbox", usada pela sincronização opcional com a nuvem. */
 
 const DB_NAME = 'performance-dashboard';
-const DB_VERSION = 1;
-export const STORES = { kv: 'key', days: 'date', runs: 'id', strength: 'id' };
+const DB_VERSION = 2;
+/* v2: acrescenta 'measures' (medidas corporais) e 'layers' (planejamentos importados/editados).
+   As stores antigas são mantidas intactas. */
+export const STORES = { kv: 'key', days: 'date', runs: 'id', strength: 'id', measures: 'id', layers: 'id' };
 const OUTBOX = 'outbox';
 
 let db = null;

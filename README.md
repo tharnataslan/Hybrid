@@ -1,34 +1,31 @@
-# Performance — Dashboard pessoal de rotina, alimentação e treinos
+# Hybrid — checklist diário de treino e alimentação
 
 **Planeje uma vez. Abra todos os dias. Marque o que realizou. Acompanhe sua evolução.**
 
 Aplicativo web instalável (PWA), pensado para o iPhone, sem etapa de build e sem dependências em tempo de execução.
 Funciona offline e guarda os dados no próprio aparelho (IndexedDB). A sincronização com a nuvem (Supabase) é **opcional**.
 
-## Áreas
+## Filosofia
+**Planejamento completo. Execução simples. Análise objetiva.** O planejamento mensal é preparado no Claude, importado por arquivo JSON e executado como um checklist diário. Sem IA no app, sem recomendações automáticas, sem GPS e sem integrações.
+
+## Áreas (seis destinos)
 
 | Aba | O que faz |
 |---|---|
-| **Hoje** (Dashboard) | Rotina do dia gerada automaticamente: checklist de treinos, refeições e hábitos, controle de água, progresso do dia, indicadores da semana e gráficos de consistência (diária, semanal e mensal). Permite consultar e marcar dias anteriores. |
-| **Planejar** | Rotina padrão da semana (refeições, musculação, corrida, hábitos e meta de água) e alterações de um dia específico. |
-| **Corridas** | Histórico, km por semana e por mês, ritmo médio, evolução da distância e do ritmo. |
-| **Musculação** | Histórico de sessões, sessões por semana e por mês, frequência média, grade de consistência e grupos musculares. |
-| **Alimentação** | Refeições do dia ou de datas anteriores, planejamento alimentar e aderência (diária, semanal, mensal e por refeição). |
-| **Ajustes** (engrenagem no Dashboard) | Informações de armazenamento, backup, importação do app anterior, sincronização e exclusão de dados. |
+| **Hoje** | Data, progresso e checklist na ordem Alimentação → Musculação → Corrida → Hidratação → Hábitos. Um toque no círculo conclui (com desfazer); tocar no nome abre o registro detalhado opcional. Itens concluídos descem para o fim da seção. Grade semanal compacta (realizado / planejado por categoria). |
+| **Planejar** | Botão principal *Importar planejamento* (selecionar → conferir prévia → confirmar), calendário do mês, planejamentos importados e atalhos para os editores. Exporta os catálogos (IDs oficiais) para o Claude. |
+| **Musculação** | Fichas (exercícios e séries: aquecimento, normal, até a falha; repetição exata ou faixa; carga), biblioteca essencial de 125 exercícios + personalizados, registros e evolução (frequência, séries, grupos, carga/repetições por exercício, recordes). |
+| **Corrida** | Planejamento com os 7 tipos, distância (m/km), ritmo-alvo e blocos; registro de distância, tempo, ritmo calculado, FC e esforço; km semanais, ritmo e planejado × realizado. |
+| **Alimentação** | Refeições com alimentos da TACO 4ª ed. (597 alimentos, por 100 g) e quantidades; aderência semanal e por refeição; banco alimentar com os valores publicados (Tr/NA/não analisado não viram zero). |
+| **Perfil** | Dados pessoais, objetivos definidos pelo usuário, medidas corporais com histórico, hidratação (meta e botões rápidos) e hábitos. Engrenagem → Ajustes (backup, sincronização opcional). |
 
-## Como configurar a rotina inicial
-
-1. Na primeira abertura, ajuste nomes, horários e alimentos das 5 refeições e a meta de água → **Criar minha rotina**.
-2. Você vai para **Planejar → Treinos**: adicione a musculação (nome, grupos musculares, dias) e as corridas (tipo, distância, ritmo opcional, dias).
-3. Em **Hábitos**, adicione mobilidade, alongamento, sono etc., escolhendo os dias.
-4. Pronto: a aba **Hoje** passa a mostrar automaticamente o que está planejado para cada dia.
-
-No dia a dia basta tocar nos círculos para marcar. Ao concluir uma corrida ou musculação, o app cria o registro no histórico e oferece **Adicionar dados** (distância, tempo, exercícios) — nada é obrigatório naquele momento.
-
-### Alterações
-- **Rotina padrão** (Planejar): vale a partir de **hoje** se o dia ainda não foi iniciado; se você já marcou algo hoje, vale a partir de **amanhã** (o Dashboard oferece "Aplicar hoje também").
-- **Só um dia** (botão *Alterar só este dia* ou Planejar → *Ajustar dia*): remove/adiciona atividades, muda horário ou alimentos e a meta de água apenas naquela data. *Restaurar padrão* desfaz.
-- Dias passados nunca são reescritos por mudanças na rotina.
+## Importação do planejamento (protocolo v1.0)
+Contrato oficial em `docs/HYBRID_PROTOCOLO_IMPORTACAO_V1.md`, esquema em `data/import-schema-v1.json` e exemplo (fictício, recusado de propósito pelos IDs) em `docs/HYBRID_IMPORT_EXEMPLO_V1.json`.
+- O arquivo é validado contra o esquema e semanticamente (datas, referências, IDs dos catálogos, faixas de repetições, blocos de corrida, uma meta de água por dia). Erros são específicos (ex.: `corrida > tiros > bloco b1: informe distância ou duração`) e bloqueiam a confirmação; nada é gravado parcialmente.
+- Cada importação vira uma *camada* com período e módulos. Para cada data e módulo vale a camada mais recente que cobre a data; módulos ausentes mantêm o planejamento anterior. Exceções substituem a lista do dia da semana.
+- Datas passadas e o dia de hoje já iniciado são preservados; dias ajustados manualmente aparecem como conflito e são mantidos. Limite aplicado: 31 dias por arquivo.
+- `plano_id + revisao`: mesmo conteúdo não duplica; mesma revisão com conteúdo diferente é conflito; revisão antiga é recusada.
+- Editar uma ficha/refeição/corrida importada cria uma nova camada a partir de hoje (ou amanhã), sem reescrever o passado.
 
 ## Como funciona o armazenamento
 
@@ -62,21 +59,25 @@ Cada registro é enviado como uma linha; ao abrir o app, ao voltar a ele e algun
 index.html  css/app.css  config.js  sw.js  manifest.webmanifest
 js/util.js      datas, formatação
 js/db.js        IndexedDB (+ fallback) e fila de alterações para a nuvem
-js/model.js     regras puras: plano, geração do dia, estatísticas
+js/model.js     regras puras: plano, camadas importadas, geração do dia, estatísticas
+js/importer.js  validação e prévia da importação (protocolo v1.0)
+js/catalog.js   catálogos oficiais (125 exercícios, TACO) e totais nutricionais
 js/store.js     estado + ações que gravam no banco
 js/ui.js        componentes (cartões, folha inferior, toast, ícones)
 js/charts.js    gráficos SVG
 js/forms.js     registro de corrida/musculação
 js/editors.js   editores do planejamento e do dia
 js/sync.js      sincronização opcional (Supabase)
-js/views/*.js   telas
+js/views/*.js   telas (dashboard = Hoje, plan, strength, runs, food, profile, settings)
+data/           catálogos e esquema oficiais
+docs/           protocolo, LEIA-MEs e exemplo
 supabase/schema.sql
 tests/          unitários (node:test) e ponta a ponta (Playwright)
 ```
 
 ## Testes
-- `npm test` — regras de negócio (geração por dia da semana, progresso, versões do plano, histórico intacto, estatísticas).
-- `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: onboarding, cadastro, marcações, persistência após recarregar, vínculo sem duplicidade, alteração da rotina, alteração pontual, virada de data, gráficos, backup e ausência de overflow/erros.
+- `npm test` — regras de negócio e importador (catálogos, esquema, erros específicos, calendário híbrido, exceções, revisões, preservação do passado, módulos ausentes, grade semanal, evolução só com dados informados).
+- `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: primeira abertura com importação, ordem das seções, conclusão em um toque com desfazer, conclusão rápida sem dados fictícios, registro detalhado sem duplicar, hidratação, grade semanal, reimportação idêntica, persistência, corrida com blocos, biblioteca, edição de ficha importada, TACO, medidas e navegação.
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
 
 ## Limitações conhecidas
@@ -84,4 +85,5 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - Conflito na sincronização é resolvido por registro: se o mesmo dia for marcado em dois aparelhos offline, prevalece o último a sincronizar.
 - Sem sincronização, apagar os dados do site no Safari ou desinstalar o app remove o histórico — exporte backups periodicamente.
 - Dias personalizados no futuro guardam a versão completa do dia; uma mudança posterior na rotina padrão não é aplicada a eles (use *Restaurar padrão*).
-- Sem notificações, sem contagem de calorias/macros e sem integrações (Garmin/Strava), conforme o escopo.
+- Sem notificações, sem contagem diária de alimentos e sem integrações, conforme o escopo.
+- Exercícios de tempo (pranchas): o protocolo v1 não prevê duração; a sessão não registra segundos como repetições (anote na observação). Extensão pendente de aprovação.

@@ -2,10 +2,14 @@
    Uso: servir a pasta em http://localhost:3000 e rodar `node tests/e2e.mjs [pasta-de-screenshots]`. */
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require('playwright');
+let pw;
+try { pw = require('playwright'); } catch { pw = createRequire(process.execPath.replace(/bin\/node$/, 'lib/node_modules/'))('playwright'); }
+const { chromium, devices } = pw;
 const BASE = process.env.APP_URL || 'http://localhost:3000/';
 const SHOTS = process.argv[2] || '';
+const FIXTURE = fileURLToPath(new URL('./fixtures/plano-teste-v1.json', import.meta.url));
 const log = (...a) => console.log('✓', ...a);
 
 const b = await chromium.launch();
@@ -19,190 +23,170 @@ const settle = () => p.waitForTimeout(350);
 const sheetSubmit = async () => { await p.click('#sheet .sheet-f button[type=submit]'); await settle(); };
 const task = title => p.locator('.task', { has: p.locator('.task-t', { hasText: title }) }).first();
 const isDone = async title => (await task(title).getAttribute('class')).includes('done');
-const pctText = async () => (await p.locator('.hero .ring-c b').innerText()).replace(/\s/g, '');
+const goto = async r => { await p.evaluate(h => { location.hash = h; }, r); await settle(); };
+const noOverflow = async name => { const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(w <= 1, `overflow horizontal em ${name}: ${w}px`); };
 
 // Segunda-feira, 14/12/2026, 09:00
 await p.clock.install({ time: new Date('2026-12-14T09:00:00-03:00') });
 await p.goto(BASE);
-await p.waitForSelector('#ob');
+await p.waitForSelector('[data-act=obimport]');
+await shot('00-primeira-abertura');
 
-// 1. Onboarding
-await p.fill('textarea[name=d0]', '3 ovos, pão integral, banana');
-await p.fill('input[name=water]', '3,5');
-await p.click('#ob button[type=submit]');
-await p.waitForSelector('.seg');
-assert.equal(new URL(p.url()).hash, '#plano');
-log('onboarding cria a rotina e abre o planejamento');
-
-// 2. Planejamento: musculação (seg/qui), corrida (seg/qua), hábito diário
-await p.click('[data-act=strength][data-id=""]');
-await p.fill('#sheet input[name=name]', 'Peito e tríceps');
-await p.fill('#sheet input[name=groups]', 'Peito, Tríceps');
-await p.click('#sheet .chip:has(input[value="1"])'); await p.click('#sheet .chip:has(input[value="4"])');
-await sheetSubmit();
-await p.click('[data-act=run][data-id=""]');
-await p.fill('#sheet input[name=type]', 'Intervalado');
-await p.fill('#sheet input[name=km]', '6');
-await p.fill('#sheet input[name=pace]', '5:10');
-await p.click('#sheet .chip:has(input[value="1"])'); await p.click('#sheet .chip:has(input[value="3"])');
-await sheetSubmit();
-// validação: hábito sem dias
-await p.click('[data-act=ptab][data-k=habitos]');
-await p.click('[data-act=habit][data-id=""]');
-await p.fill('#sheet input[name=name]', 'Mobilidade');
-for (const d of [0, 1, 2, 3, 4, 5, 6]) await p.click(`#sheet .chip:has(input[value="${d}"])`); // desmarca todos (padrão = todos)
-await p.click('#sheet .sheet-f button[type=submit]');
-assert.match(await p.locator('#sheet .form-err').innerText(), /ao menos um dia/);
-for (const d of [0, 1, 2, 3, 4, 5, 6]) await p.click(`#sheet .chip:has(input[value="${d}"])`);
-await sheetSubmit();
-log('validação de formulário e cadastro de treinos/hábitos');
-await p.click('[data-act=ptab][data-k=semana]');
+// 1. Primeira abertura: importar o planejamento completo em uma sequência única
+await p.click('[data-act=obimport]');
+await p.setInputFiles('#imp-file', FIXTURE);
+await p.waitForSelector('#imp-ok');
+const prev = await p.locator('.imp-prev').innerText();
+assert.match(prev, /Plano de teste automatizado/);
+assert.match(prev, /Hábitos\s*sem alteração/);
+assert.match(prev, /14\/12 a 27\/12/);
+await shot('01-previa');
+await p.click('#imp-ok');
+await p.waitForSelector('.today-h');
 await settle();
-await shot('02-planejamento');
-const monday = await p.locator('.wp-day', { hasText: 'Segunda-feira' }).innerText();
-assert.match(monday, /Peito e tríceps/); assert.match(monday, /Intervalado/);
-const tuesday = await p.locator('.wp-day', { hasText: 'Terça-feira' }).innerText();
-assert.doesNotMatch(tuesday, /Intervalado|Peito/);
-log('semana gerada automaticamente a partir do plano');
+log('primeira abertura: importar → prévia → confirmar → Hoje');
 
-// 3. Dashboard: rotina do dia já montada
-await p.click('#nav a[href="#dash"]');
-await p.waitForSelector('.hero');
-assert.equal(await p.locator('.task').count(), 8); // 2 treinos + 5 refeições + 1 hábito
-assert.equal(await pctText(), '0%');
-await shot('03-dashboard-vazio');
+// 2. Hoje: data, progresso, ordem obrigatória das seções
+const order = await p.$$eval('#main section.card', els => els.map(e => [...e.classList].find(c => c.startsWith('sec-') || ['water', 'wgrid'].includes(c))).filter(Boolean));
+assert.deepEqual(order, ['sec-meal', 'sec-strength', 'water', 'wgrid']);
+assert.match(await p.locator('.pt-n').innerText(), /0%\s*0 de 3 objetivos/);
+assert.ok(await task('Almoço').isVisible());
+assert.match(await task('Almoço').innerText(), /Arroz, integral, cozido/);
+await shot('02-hoje');
+await noOverflow('Hoje');
+log('Hoje mostra data, progresso e checklist na ordem definida');
 
-// marcar café, corrida, água
-await task('Café da manhã').locator('.check').click(); await settle();
-assert.ok(await isDone('Café da manhã'));
-await task('Intervalado').locator('.check').click(); await settle();
-assert.ok(await isDone('Intervalado'));
-assert.match(await p.locator('#toast').innerText(), /Corrida concluída/);
-await p.click('.task-x .linkbtn'); // adicionar dados da corrida
-await p.fill('#sheet input[name=km]', '5,4');
-await p.fill('#sheet input[name=time]', '28:05');
-assert.match(await p.locator('#pace-out').innerText(), /5:12/);
+// 3. Um toque conclui, desfazer funciona, o item permanece visível
+await p.click('.task:has-text("Almoço") .check');
+await settle();
+assert.ok(await isDone('Almoço'));
+assert.match(await p.locator('.pt-n').innerText(), /1 de 3/);
+await p.click('#toast [data-t=u]'); await settle();
+assert.ok(!await isDone('Almoço'));
+await p.click('.task:has-text("Almoço") .check'); await settle();
+log('concluir com um toque, desfazer e refazer');
+
+// 4. Musculação: conclusão rápida não inventa séries
+await p.click('.task:has-text("Treino A") .check'); await settle();
+assert.ok(await isDone('Treino A'));
+let recs = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('performance-dashboard'); q.onsuccess = () => { const g = q.result.transaction('strength').objectStore('strength').getAll(); g.onsuccess = () => r(g.result); }; }));
+assert.equal(recs.length, 1); assert.equal(recs[0].log, null); assert.ok(recs[0].link);
+log('conclusão rápida da musculação cria vínculo sem dados fictícios');
+
+// 5. Registro detalhado: tocar no nome abre a ficha planejada; informar uma série
+await p.click('.task:has-text("Treino A") .task-b');
+await p.waitForSelector('#sheet .exb');
+assert.match(await p.locator('#sheet').innerText(), /Supino reto com barra/);
+assert.match(await p.locator('#sheet .set[data-si="1"] .set-p').innerText(), /8–12 rep × 40 kg/);
+await p.fill('#sheet .set[data-ei="0"][data-si="1"] input[data-f=load]', '42,5');
+await p.fill('#sheet .set[data-ei="0"][data-si="1"] input[data-f=reps]', '10');
+await shot('03-sessao');
 await sheetSubmit();
-await p.click('[data-act=water][data-ml="500"]'); await p.click('[data-act=water][data-ml="500"]'); await settle();
-assert.match(await p.locator('.water .big').innerText(), /1 \/ 3,5 L/);
-const pct1 = await pctText();
-// (2 itens + 1/3.5 de água) / (8 + 1) = 25%
-assert.equal(pct1, '25%');
-log('marcações atualizam progresso:', pct1);
-await shot('04-dashboard-marcado');
+recs = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('performance-dashboard'); q.onsuccess = () => { const g = q.result.transaction('strength').objectStore('strength').getAll(); g.onsuccess = () => r(g.result); }; }));
+assert.equal(recs.length, 1, 'sem duplicar a sessão');
+const sets = recs[0].log[0].sets;
+assert.equal(sets[1].load, 42.5); assert.equal(sets[1].reps, 10); assert.equal(sets[1].done, true);
+assert.equal(sets[2].load, null); assert.equal(sets[2].done, false);
+assert.match(await task('Treino A').innerText(), /1 séries registradas/);
+log('registro detalhado salva só o que foi informado, sem duplicar');
 
-// 4. Persistência após recarregar
-await p.reload(); await p.waitForSelector('.hero');
-assert.ok(await isDone('Café da manhã')); assert.ok(await isDone('Intervalado'));
-assert.equal(await pctText(), pct1);
-log('dados persistem após recarregar a página');
+// 6. Hidratação: botões rápidos, desfazer e quantidade manual
+await p.click('[data-act=water][data-ml="500"]'); await settle();
+assert.match(await p.locator('.water-line').innerText(), /0,5/);
+await p.click('#toast [data-t=u]'); await settle();
+assert.match(await p.locator('.water-line').innerText(), /^0\s/);
+await p.click('[data-act=wateradd]');
+await p.fill('#sheet input[name=ml]', '330'); await sheetSubmit();
+assert.match(await p.locator('.water-line').innerText(), /0,33/);
+log('hidratação com botões rápidos, desfazer e quantidade manual');
 
-// 5. Corridas: registro vinculado sem duplicidade
-await p.click('#nav a[href="#corridas"]'); await settle();
-assert.equal(await p.locator('.hrow').count(), 1);
-assert.match(await p.locator('.hrow').innerText(), /5,4/);
-// registrar manualmente vinculando ao mesmo item -> não pode duplicar
-await p.click('[data-act=newrun]');
-assert.equal(await p.locator('#sheet select[name=link]').count(), 0, 'corrida já vinculada não aparece como opção');
-await p.fill('#sheet input[name=km]', '3');
-await p.fill('#sheet input[name=title]', 'Regenerativo');
+// 7. Grade semanal
+const cells = await p.locator('.wgrid .gc[data-tip]').count();
+assert.equal(cells, 4 * 7); // alimentação, musculação, corrida (terça) e hidratação
+assert.ok(await p.locator('.wgrid .gc.future').count() > 0);
+log('grade semanal compacta por categoria');
+
+// 8. Reimportar o mesmo arquivo não duplica
+await goto('plano');
+await p.click('[data-act=planimport]');
+await p.setInputFiles('#imp-file', FIXTURE);
+await p.waitForSelector('.imp-prev');
+assert.match(await p.locator('.imp-prev').innerText(), /já foi importado/);
+assert.equal(await p.locator('#imp-ok').count(), 0);
+await p.click('#sheet .sheet-h [data-close]'); await settle();
+assert.equal(await p.locator('[data-act=layer]').count(), 1);
+await shot('04-planejar');
+await noOverflow('Planejar');
+log('reimportação idêntica bloqueada sem duplicar');
+
+// 9. Persistência após recarregar
+await goto('dash'); await p.reload(); await p.waitForSelector('.today-h');
+assert.ok(await isDone('Almoço')); assert.ok(await isDone('Treino A'));
+log('dados persistem após recarregar');
+
+// 10. Dia seguinte: corrida com blocos e registro realizado
+await p.clock.setFixedTime(new Date('2026-12-15T07:00:00-03:00'));
+await p.reload(); await p.waitForSelector('.today-h');
+assert.match(await p.locator('.today-h h1').innerText(), /15 de dezembro/);
+assert.ok(!await isDone('Almoço'), 'novo dia começa limpo');
+await p.click('.task:has-text("Tiros de 400 m") .task-b');
+await p.waitForSelector('#sheet .plan-box');
+assert.match(await p.locator('#sheet .plan-box').innerText(), /6 × 400 m @ 4:30\/km · rec. 200 m/);
+await p.fill('#sheet input[name=km]', '6,4');
+await p.fill('#sheet input[name=time]', '32:00');
+assert.match(await p.locator('#pace-out').innerText(), /5:00/);
 await sheetSubmit();
-assert.equal(await p.locator('.hrow').count(), 2);
-await shot('05-corridas');
-log('histórico de corridas, vínculo único e registro manual');
+assert.ok(await isDone('Tiros de 400 m'));
+assert.match(await task('Tiros de 400 m').innerText(), /6,4 km em 32:00/);
+log('corrida: plano com blocos, registro realizado e ritmo calculado');
 
-// desmarcar corrida com dados mantém o registro
-await p.click('#nav a[href="#dash"]'); await settle();
-await task('Intervalado').locator('.check').click(); await settle();
-assert.ok(!(await isDone('Intervalado')));
-await p.click('#nav a[href="#corridas"]'); await settle();
-assert.equal(await p.locator('.hrow').count(), 2);
-await p.click('#nav a[href="#dash"]'); await settle();
-await task('Intervalado').locator('.check').click(); await settle();
-await p.click('#nav a[href="#corridas"]'); await settle();
-assert.equal(await p.locator('.hrow').count(), 2, 'remarcar reaproveita o registro existente');
-log('desmarcar/remarcar não perde nem duplica registros');
+// 11. Musculação: evolução e biblioteca
+await goto('musculacao');
+await p.click('[data-act=stab][data-k=evolucao]'); await settle();
+assert.match(await p.locator('#main').innerText(), /42,5\s*kg × 10/);
+await p.click('[data-act=stab][data-k=biblioteca]'); await p.waitForSelector('#libq');
+assert.match(await p.locator('#main').innerText(), /125 exercícios essenciais/);
+await p.fill('#libq', 'agachamento'); await settle();
+assert.ok(await p.locator('.plist.lib .pi').count() > 0);
+await noOverflow('Musculação');
+log('musculação: recordes, evolução e biblioteca de 125');
 
-// 6. Musculação: marcar treino planejado sem dados cria sessão
-await p.click('#nav a[href="#dash"]'); await settle();
-await task('Peito e tríceps').locator('.check').click(); await settle();
-await p.click('#nav a[href="#musculacao"]'); await settle();
-assert.equal(await p.locator('.hrow').count(), 1);
-await shot('06-musculacao');
-log('musculação registrada a partir do checklist');
-
-// 7. Alterar rotina padrão com o dia já iniciado -> vale a partir de amanhã
-await p.click('#nav a[href="#plano"]'); await settle();
-await p.click('[data-act=ptab][data-k=refeicoes]');
-await p.locator('.pi', { hasText: 'Jantar' }).click();
-await p.fill('#sheet input[name=time]', '20:00');
-await p.fill('#sheet textarea[name=desc]', 'Arroz, feijão, frango');
+// 12. Editar ficha importada vale a partir do dia seguinte e não reescreve o passado
+await p.click('[data-act=stab][data-k=fichas]'); await settle();
+assert.match(await p.locator('#main').innerText(), /Do planejamento importado/);
+await p.click('[data-act=ficha]:has-text("Treino A")');
+await p.fill('#sheet input[name=name]', 'Treino A2');
 await sheetSubmit();
-assert.match(await p.locator('#toast').innerText(), /amanhã/);
-await p.click('#nav a[href="#dash"]'); await settle();
-assert.match(await task('Jantar').innerText(), /21:00/, 'hoje preservado');
-assert.equal(await p.locator('[data-act=applytoday]').count(), 1);
-log('alteração da rotina padrão preserva o dia iniciado');
+const past = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('performance-dashboard'); q.onsuccess = () => { const g = q.result.transaction('days').objectStore('days').get('2026-12-14'); g.onsuccess = () => r(g.result); }; }));
+assert.ok(past.items.some(i => i.title === 'Treino A'));
+log('editar ficha importada preserva o passado');
 
-// 8. Alteração pontual: quarta sem corrida
-await p.click('#nav a[href="#plano"]'); await settle();
-await p.click('[data-act=ptab][data-k=semana]');
-await p.fill('#pick-day', '2026-12-16');
-await p.click('[data-act=openday]');
-const runRow = p.locator('#sheet .de-row', { hasText: 'Corrida' });
-await runRow.locator('[data-rm]').click();
+// 13. Alimentação: banco TACO
+await goto('alimentacao');
+await p.click('[data-act=ftab][data-k=banco]'); await p.waitForSelector('#foodq');
+await p.fill('#foodq', 'merluza assado'); await settle();
+await p.click('[data-act=food]:has-text("Merluza, filé, assado")');
+assert.match(await p.locator('#sheet').innerText(), /Fibra alimentar \(g\)\s*NA \(não aplicável\)/);
+await p.click('#sheet .sheet-h [data-close]'); await settle();
+await noOverflow('Alimentação');
+log('banco TACO com status de nutrientes preservados');
+
+// 14. Perfil e medidas
+await goto('perfil');
+await p.click('[data-act=editmeasure][data-id=""]');
+await p.fill('#sheet input[name=weight]', '80,5');
+await p.fill('#sheet input[name=waist]', '84');
 await sheetSubmit();
-assert.equal(await p.locator('.exc-i').count(), 1);
-await p.click('#nav a[href="#dash"]'); await settle();
-await p.click('[data-act=pick][data-d="2026-12-16"]'); await settle();
-assert.equal(await task('Intervalado').count(), 0, 'quarta sem corrida');
-assert.match(await task('Jantar').innerText(), /20:00/, 'quarta usa a nova rotina');
-assert.equal(await p.locator('.check:disabled').count() > 0, true, 'dia futuro não permite marcar');
-log('alteração de um dia específico sem afetar a rotina');
+assert.match(await p.locator('#main').innerText(), /80,5/);
+await shot('05-perfil');
+await noOverflow('Perfil');
+log('perfil com medidas corporais');
 
-// 9. Virada do dia: terça
-await p.clock.setSystemTime(new Date('2026-12-15T08:00:00-03:00'));
-await p.reload(); await p.waitForSelector('.hero');
-assert.match(await p.locator('.dash-h').innerText(), /Terça/);
-assert.equal(await task('Intervalado').count(), 0);
-assert.match(await task('Jantar').innerText(), /20:00/);
-assert.equal(await pctText(), '0%');
-await task('Almoço').locator('.check').click(); await settle();
-// segunda continua intacta
-await p.click('[data-act=shift][data-n="-1"]'); await settle();
-assert.ok(await isDone('Café da manhã'));
-assert.match(await task('Jantar').innerText(), /21:00/);
-assert.equal(await pctText(), '37%'); // (3 itens + 1/3,5 de água) / 9
-log('mudança de data: novo dia gerado e histórico anterior intacto');
-await p.click('[data-act=pick][data-d="2026-12-15"]'); await settle();
-await shot('07-dashboard-terca');
+// 15. Navegação: seis destinos
+const tabs = await p.$$eval('#nav a', as => as.map(a => a.innerText.trim()));
+assert.deepEqual(tabs, ['Hoje', 'Planejar', 'Musculação', 'Corrida', 'Alimentação', 'Perfil']);
+log('navegação inferior com seis destinos');
 
-// 10. Gráficos com dados reais e estados vazios
-await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await settle();
-assert.ok(await p.locator('.charts .chart').count() >= 3);
-await p.click('#nav a[href="#alimentacao"]'); await settle();
-assert.ok(await p.locator('.charts .chart').count() >= 3);
-await shot('08-alimentacao');
-await p.click('#nav a[href="#dash"]'); await settle();
-await p.click('.dash-h a[href="#ajustes"]'); await settle();
-assert.match(await p.locator('.kv').first().innerText(), /IndexedDB/);
-await shot('09-ajustes');
-log('gráficos renderizados e ajustes');
-
-// 11. Backup: exportar
-const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=export]')]);
-const data = JSON.parse(await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8'));
-assert.equal(data.runs.length, 2); assert.ok(data.days.length >= 2);
-log('backup exportado com', data.days.length, 'dias e', data.runs.length, 'corridas');
-
-// 12. Layout: nada transborda horizontalmente no iPhone
-for (const r of ['dash', 'plano', 'corridas', 'musculacao', 'alimentacao', 'ajustes']) {
-  await p.goto(BASE + '#' + r); await settle();
-  const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  assert.ok(over <= 0, `overflow horizontal em ${r}: ${over}px`);
-}
-log('sem overflow horizontal em 393px');
-
-assert.deepEqual(errs, [], 'erros no console');
-log('nenhum erro no console');
+assert.deepEqual(errs, [], 'erros no console: ' + errs.join('\n'));
+log('sem erros no console');
 await b.close();
