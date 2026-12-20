@@ -271,6 +271,21 @@ test('segurança: só o proprietário; token inválido; origem diferente', async
   // a identidade vem da validação no servidor (Supabase), nunca do corpo do pedido
   assert.ok(f.calls[0].url.startsWith('https://exemplo.supabase.co/auth/v1/user'));
 });
+test('diagnóstico: configuração do deploy divergente e chave pública recusada não são sessão expirada', async () => {
+  _resetRateLimit();
+  const expectedConfig = { SUPABASE_URL: ENV.SUPABASE_URL, SUPABASE_ANON_KEY: ENV.SUPABASE_ANON_KEY };
+  const f = mockFetch();
+  for (const env of [{ ...ENV, SUPABASE_URL: 'https://outro.supabase.co' }, { ...ENV, SUPABASE_ANON_KEY: 'chave-diferente' }]) {
+    const r = await handleStatus(req('/s'), { ...deps(f, env), expectedConfig });
+    assert.equal(r.status, 503); assert.equal((await body(r)).state, 'config_mismatch');
+  }
+  assert.equal(f.calls.length, 0, 'credencial divergente nunca é enviada ao projeto errado');
+  const auth = async () => new Response(JSON.stringify({ message: 'Invalid API key', hint: 'detalhe privado' }), { status: 401 });
+  const r = await handleStatus(req('/s'), { ...deps(auth), expectedConfig });
+  assert.equal(r.status, 503); assert.deepEqual(await body(r), { state: 'auth_config' });
+  const ok = await handleStatus(req('/s'), { ...deps(f), expectedConfig });
+  assert.equal(ok.status, 200); assert.equal((await body(ok)).state, 'ready');
+});
 test('segurança: payload falsificado, atleta arbitrário, tamanho e prévia desatualizada', async () => {
   _resetRateLimit();
   const f = mockFetch();
@@ -343,5 +358,66 @@ test('segurança: limite de requisições e segredo fora do frontend', async () 
     const src = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.ok(!/INTERVALS_API_KEY|API_KEY:/.test(src), `referência à chave em ${file}`);
     assert.ok(!/intervals\.icu\/api/.test(src), `chamada direta ao Intervals.icu em ${file}`);
+  }
+});
+
+test('autenticação no cliente: espera sessão, renova status uma vez e nunca repete envio', async () => {
+  const saved = {};
+  for (const key of ['localStorage', 'document', 'addEventListener', 'supabase', 'fetch']) saved[key] = Object.getOwnPropertyDescriptor(globalThis, key);
+  const online = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+  const restore = (obj, k, desc) => desc ? Object.defineProperty(obj, k, desc) : delete obj[k];
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  const data = new Map([['pd_sync_on', '1']]);
+  put('localStorage', { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) });
+  put('document', { addEventListener() {} });
+  put('addEventListener', () => {});
+  Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  let release, session = { access_token: 'token-antigo', user: { id: OWNER } }, refreshes = 0, clients = 0, fail = null;
+  const gate = new Promise(resolve => { release = resolve; });
+  put('supabase', { createClient() {
+    clients++;
+    return { auth: {
+      getSession: async () => { await gate; return fail ? { error: fail } : { data: { session } }; },
+      refreshSession: async () => { refreshes++; session = { ...session, access_token: 'token-novo' }; return { data: { session } }; }
+    }, from: () => { const q = { select: () => q, gte: () => q, order: () => q, range: async () => ({ data: [], error: null }) }; return q; } };
+  } });
+  try {
+    const db = await import('../js/db.js'); await db.open();
+    const { initSync } = await import('../js/sync.js');
+    const { _test } = await import('../js/garmin/ui.js');
+    const calls = [];
+    let answer = 'unauthorized';
+    put('fetch', async (path, options) => {
+      calls.push({ path, token: options.headers.Authorization });
+      const state = answer;
+      if (answer === 'unauthorized' && calls.length === 1) answer = 'ready';
+      return new Response(JSON.stringify({ state }), { status: state === 'ready' ? 200 : state === 'unauthorized' ? 401 : 503 });
+    });
+    const init = initSync();
+    const status = _test.checkStatus();
+    await Promise.resolve(); assert.equal(calls.length, 0, 'consulta espera a sessão');
+    release(); await init;
+    assert.equal(await status, 'ready');
+    assert.equal(clients, 1); assert.equal(refreshes, 1);
+    assert.deepEqual(calls.map(c => c.token), ['Bearer token-antigo', 'Bearer token-novo']);
+    assert.ok(calls.every(c => c.path === '/api/garmin/status'));
+    answer = 'config_mismatch';
+    assert.equal(await _test.checkStatus(), 'config_mismatch');
+    assert.equal(refreshes, 1);
+    answer = 'unauthorized';
+    assert.equal(await _test.checkStatus(), 'unauthorized');
+    assert.equal(refreshes, 2, '401 persistente tem apenas uma tentativa');
+    const beforeSend = calls.length;
+    assert.equal((await _test.api('/api/garmin/send', {})).data.state, 'unauthorized');
+    assert.equal(calls.length, beforeSend + 1); assert.equal(refreshes, 2);
+    fail = { name: 'AuthRetryableFetchError', status: 0 };
+    const beforeFailure = calls.length;
+    assert.equal(await _test.checkStatus(), 'auth_unavailable');
+    assert.equal(calls.length, beforeFailure);
+    data.delete('pd_sync_on');
+    assert.equal(await _test.checkStatus(), 'nosync');
+  } finally {
+    for (const [k, desc] of Object.entries(saved)) restore(globalThis, k, desc);
+    restore(navigator, 'onLine', online);
   }
 });

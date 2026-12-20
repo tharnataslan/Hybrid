@@ -6,6 +6,7 @@
    - O navegador envia sessões estruturadas (contrato v1); o servidor revalida e gera o texto do treino.
    - Sem retry automático de escrita. Respostas mínimas, sem dados brutos do provedor, não cacheáveis.
    Dependências injetáveis (env, fetch, now) para testes com mocks: nenhum teste usa rede ou chave real. */
+import '../../config.js'; // credenciais públicas do mesmo deploy do navegador
 import { GARMIN_CONTRACT, LIMITS, sessionShapeErrors, convertSession, toEvent, ID_PATTERN, isCivilDate, batchDigest } from '../../js/garmin/workout.js';
 
 export const INTERVALS_URL = 'https://intervals.icu/api/v1/athlete/0/events/bulk?upsert=true';
@@ -26,12 +27,19 @@ export function rateLimited(key, max, windowMs, now) {
 }
 export const _resetRateLimit = () => buckets.clear();
 
-export function readConfig(env) {
+export function readConfig(env, expected) {
   const enabled = env.HYBRID_GARMIN_ENABLED === 'true';
   const missing = ['INTERVALS_API_KEY', 'HYBRID_GARMIN_OWNER_ID', 'SUPABASE_URL', 'SUPABASE_ANON_KEY'].filter(k => !env[k] || !String(env[k]).trim());
   let supabaseUrl = null;
   try { const u = new URL(env.SUPABASE_URL); if (u.protocol === 'https:') supabaseUrl = u.origin; else missing.push('SUPABASE_URL'); } catch { if (!missing.includes('SUPABASE_URL')) missing.push('SUPABASE_URL'); }
-  return { enabled, ready: enabled && !missing.length, supabaseUrl, anon: env.SUPABASE_ANON_KEY, owner: String(env.HYBRID_GARMIN_OWNER_ID || '').trim(), key: env.INTERVALS_API_KEY };
+  const anon = String(env.SUPABASE_ANON_KEY || '').trim();
+  let mismatch = false;
+  if (expected && !missing.length) {
+    try {
+      mismatch = new URL(expected.SUPABASE_URL).origin !== supabaseUrl || String(expected.SUPABASE_ANON_KEY || '').trim() !== anon;
+    } catch { mismatch = true; }
+  }
+  return { enabled, ready: enabled && !missing.length, mismatch, supabaseUrl, anon, owner: String(env.HYBRID_GARMIN_OWNER_ID || '').trim(), key: env.INTERVALS_API_KEY };
 }
 
 /* Mesma origem: com cabeçalho Authorization (Bearer) não há CSRF por cookie, mas recusamos outra origem. */
@@ -51,7 +59,15 @@ async function authenticate(request, cfg, doFetch) {
   try {
     r = await doFetch(cfg.supabaseUrl + '/auth/v1/user', { method: 'GET', redirect: 'error', headers: { apikey: cfg.anon, Authorization: 'Bearer ' + m[1], Accept: 'application/json' }, signal: AbortSignal.timeout(AUTH_TIMEOUT) });
   } catch { return { status: 503, state: 'auth_unavailable' }; }
-  if (r.status === 401 || r.status === 403) return { status: 401, state: 'unauthorized' };
+  if (r.status === 401 || r.status === 403) {
+    // Classificação restrita: nunca repassa ou registra resposta, chave ou JWT.
+    let detail;
+    try { detail = await r.json(); } catch { /* resposta sem JSON */ }
+    const code = detail?.code || detail?.error_code;
+    const message = String(detail?.message || detail?.msg || '');
+    if (['invalid_api_key', 'no_api_key'].includes(code) || /^(invalid api key|no api key found in request)[.!]?$/i.test(message)) return { status: 503, state: 'auth_config' };
+    return { status: 401, state: 'unauthorized' };
+  }
   if (!r.ok) return { status: 503, state: 'auth_unavailable' };
   let user;
   try { user = await r.json(); } catch { return { status: 503, state: 'auth_unavailable' }; }
@@ -61,9 +77,10 @@ async function authenticate(request, cfg, doFetch) {
 }
 
 async function guard(request, deps, limit) {
-  const cfg = readConfig(deps.env);
+  const cfg = readConfig(deps.env, deps.expectedConfig);
   if (!cfg.enabled) return { res: reply(503, { state: 'disabled' }) };
   if (!cfg.ready) return { res: reply(503, { state: 'not_configured' }) };
+  if (cfg.mismatch) return { res: reply(503, { state: 'config_mismatch' }) };
   if (!originOk(request)) return { res: reply(403, { state: 'forbidden' }) };
   const ip = (request.headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
   if (rateLimited(limit.name + ':' + ip, limit.max, 60000, deps.now())) return { res: reply(429, { state: 'rate_limited' }) };
@@ -72,7 +89,7 @@ async function guard(request, deps, limit) {
   return { cfg };
 }
 
-const defaults = () => ({ env: process.env, fetch: globalThis.fetch, now: Date.now });
+const defaults = () => ({ env: process.env, expectedConfig: globalThis.FIT_CONFIG, fetch: globalThis.fetch, now: Date.now });
 
 export async function handleStatus(request, deps = defaults()) {
   if (request.method !== 'POST') return reply(405, { state: 'method_not_allowed' });

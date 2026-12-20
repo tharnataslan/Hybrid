@@ -3,7 +3,7 @@
    depende deste módulo. A prévia é somente leitura; só o botão de confirmação faz escrita
    externa, e nunca há envio automático (importar, salvar, abrir o app ou reconectar não envia). */
 import { state, subscribe } from '../store.js';
-import { sync, accessToken } from '../sync.js';
+import { garminSession } from '../sync.js';
 import { esc, today, fmtShort, WD_SHORT, weekday } from '../util.js';
 import { openSheet, closeSheet, toast, $, $$, icon } from '../ui.js';
 import { collectSessions, suggestedRange, firstEligible, wire } from './plan.js';
@@ -18,7 +18,9 @@ const STATUS_MSG = {
   nosync: 'Para enviar, entre com a conta do proprietário em Perfil → Ajustes → Sincronização na nuvem. A prévia abaixo funciona mesmo assim.',
   disabled: 'Integração desativada no servidor. Nada será enviado. (Veja docs/GARMIN.md para ativar.)',
   not_configured: 'Integração ligada, mas a configuração do servidor está incompleta. Nada será enviado.',
-  unauthorized: 'Sessão expirada ou inválida. Entre novamente na sincronização.',
+  unauthorized: 'Não foi possível validar a sessão mesmo após consultar a autenticação. Entre novamente na sincronização, ou confira a configuração se o erro persistir.',
+  config_mismatch: 'As credenciais Supabase da Vercel não correspondem às do Hybrid. Confira SUPABASE_URL e SUPABASE_ANON_KEY no ambiente deste deploy.',
+  auth_config: 'O Supabase recusou a chave pública do servidor. Confira a configuração da Vercel.',
   forbidden: 'Esta conta não está autorizada a enviar corridas.',
   rate_limited: 'Muitas tentativas em pouco tempo. Aguarde um minuto.',
   auth_unavailable: 'Não foi possível validar a sessão agora. Tente mais tarde.',
@@ -26,9 +28,10 @@ const STATUS_MSG = {
   ready: 'Pronto para enviar ao Intervals.icu.',
 };
 
-async function api(path, body) {
-  const token = await accessToken();
-  if (!token) return { status: 401, data: { state: 'unauthorized' } };
+async function api(path, body, { refresh = false } = {}) {
+  const auth = await garminSession({ refresh });
+  if (auth.state !== 'ready') return { status: 0, data: { state: auth.state }, local: true };
+  const token = auth.token;
   const r = await fetch(path, { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) });
   let data = null;
   try { data = await r.json(); } catch { data = { state: 'error' }; }
@@ -37,9 +40,14 @@ async function api(path, body) {
 
 async function checkStatus() {
   if (!navigator.onLine) return 'offline';
-  if (!sync.user) return 'nosync';
-  try { const { data } = await api('/api/garmin/status'); return STATUS_MSG[data.state] ? data.state : 'error'; }
-  catch { return navigator.onLine ? 'error' : 'offline'; }
+  try {
+    let result = await api('/api/garmin/status');
+    // Só a consulta de status é repetida, e no máximo uma vez.
+    if (result.status === 401 && result.data.state === 'unauthorized') {
+      result = await api('/api/garmin/status', undefined, { refresh: true });
+    }
+    return STATUS_MSG[result.data.state] ? result.data.state : 'error';
+  } catch { return navigator.onLine ? 'error' : 'offline'; }
 }
 
 /* Prévia completa a partir do estado atual. Determinística para o mesmo estado + escolhas. */
@@ -62,7 +70,10 @@ function render() {
   if (!ui) return;
   const p = ui.preview;
   const st = $('#gm-status');
-  if (st) st.innerHTML = `<p class="notice ${ui.status === 'ready' ? '' : 'soft'}" role="status"><span>${esc(STATUS_MSG[ui.status] || STATUS_MSG.error)}</span></p>`;
+  if (st) {
+    st.innerHTML = `<p class="notice ${ui.status === 'ready' ? '' : 'soft'}" role="status"><span>${esc(STATUS_MSG[ui.status] || STATUS_MSG.error)}</span></p>${!['ready', 'checking', 'nosync'].includes(ui.status) ? '<button type="button" class="btn soft block" id="gm-recheck">Verificar novamente</button>' : ''}`;
+    $('#gm-recheck')?.addEventListener('click', () => refreshStatus());
+  }
   const out = $('#gm-out');
   if (!out) return;
   if (ui.result) { out.innerHTML = ui.result; bindResult(); return; }
@@ -95,6 +106,15 @@ function render() {
   if (ack) ack.addEventListener('change', () => { ui.ack = ack.checked; render(); });
   const send = $('#gm-send');
   if (send) send.addEventListener('click', doSend);
+}
+
+async function refreshStatus() {
+  const cur = ui;
+  if (!cur) return;
+  const seq = ++cur.statusSeq;
+  cur.status = 'checking'; render();
+  const status = await checkStatus();
+  if (ui === cur && seq === cur.statusSeq) { cur.status = status; render(); }
 }
 
 async function refresh({ changed = false } = {}) {
@@ -140,7 +160,7 @@ function bindResult() {
   const done = $('#gm-close');
   if (done) done.addEventListener('click', () => { ui = null; closeSheet(); });
   const back = $('#gm-back');
-  if (back) back.addEventListener('click', () => { if (ui) { ui.result = null; refresh(); } });
+  if (back) back.addEventListener('click', () => { if (ui) { ui.result = null; refresh(); refreshStatus(); } });
 }
 function showResult(out) {
   if (ui && $('#gm-out')) {
@@ -178,7 +198,7 @@ async function doSend() {
 export function openGarmin() {
   const t = today();
   const r = suggestedRange(state, t);
-  ui = { from: r.from, to: r.to, choices: {}, ack: false, status: 'checking', preview: null, result: null, sending: false, waiting: !!inflight, changed: false, seq: 0 };
+  ui = { from: r.from, to: r.to, choices: {}, ack: false, status: 'checking', preview: null, result: null, sending: false, waiting: !!inflight, changed: false, seq: 0, statusSeq: 0 };
   if (pendingResult && !inflight) { const out = pendingResult; pendingResult = null; ui.result = resultHtml(out.res, out.total); }
   if (!subscribed) { subscribed = true; subscribe(() => { if (ui && !ui.sending && !ui.waiting && !ui.result && $('#gm-out')) refresh({ changed: true }); }); }
   const min = firstEligible(state, t);
@@ -196,10 +216,10 @@ export function openGarmin() {
       form.addEventListener('submit', e => e.preventDefault());
       render();
       refresh();
-      checkStatus().then(s => { if (ui) { ui.status = s; render(); } });
+      refreshStatus();
     },
   });
   const close = () => { ui = null; };
   $$('#sheet [data-close]').forEach(b => b.addEventListener('click', close));
 }
-export const _test = { buildPreview };
+export const _test = { buildPreview, checkStatus, api };

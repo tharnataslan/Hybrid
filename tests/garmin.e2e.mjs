@@ -14,7 +14,13 @@ const log = (...a) => console.log('✓', ...a);
 const fake = () => {
   const ses = () => JSON.parse(localStorage.getItem('fake-ses') || 'null');
   const q = () => { const o = { select: () => o, gte: () => o, order: () => o, range: async () => ({ data: [], error: null }), upsert: async () => ({ error: null }) }; return o; };
-  window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: ses() } }), signOut: async () => localStorage.removeItem('fake-ses'), refreshSession: async () => ({}) }, from: () => q() }) };
+  window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: ses() } }), signOut: async () => localStorage.removeItem('fake-ses'), refreshSession: async () => {
+    const session = ses();
+    if (!session) return { data: { session: null }, error: { code: 'session_not_found' } };
+    session.access_token = 'token-renovado-' + 'x'.repeat(30);
+    localStorage.setItem('fake-ses', JSON.stringify(session));
+    return { data: { session }, error: null };
+  } }, from: () => q() }) };
 };
 const b = await chromium.launch();
 const ctx = await b.newContext({ ...devices['iPhone 15'], deviceScaleFactor: SHOTS ? 2 : 1, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
@@ -27,12 +33,15 @@ const shot = async n => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}.p
 const settle = () => p.waitForTimeout(400);
 
 // Servidor simulado das rotas da integração
-let statusState = 'ready', sendReply = null, sendDelay = 300;
+let statusState = 'ready', sendReply = null, sendDelay = 300, rejectStatusOnce = false;
 const apiCalls = [];
 await p.route('**/api/garmin/**', async route => {
   const r = route.request();
   apiCalls.push({ url: r.url(), auth: r.headers().authorization, body: r.postData() });
-  if (r.url().endsWith('/status')) return route.fulfill({ status: statusState === 'ready' ? 200 : 503, contentType: 'application/json', body: JSON.stringify({ state: statusState }) });
+  if (r.url().endsWith('/status')) {
+    if (rejectStatusOnce) { rejectStatusOnce = false; return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ state: 'unauthorized' }) }); }
+    return route.fulfill({ status: statusState === 'ready' ? 200 : statusState === 'unauthorized' ? 401 : 503, contentType: 'application/json', body: JSON.stringify({ state: statusState }) });
+  }
   await new Promise(res => setTimeout(res, sendDelay));
   const n = JSON.parse(r.postData()).sessions.length;
   return route.fulfill(sendReply || { status: 200, contentType: 'application/json', body: JSON.stringify({ state: 'confirmed', sent: n, count: n }) });
@@ -89,6 +98,26 @@ await closeSheet();
 assert.equal(sends().length, 0, 'cancelar não envia');
 log('prévia com etapas e avisos; confirmação explícita necessária; cancelar não envia');
 
+// 2b) Falha de autenticação no status: uma renovação, nenhuma escrita automática.
+const startCalls = apiCalls.length;
+rejectStatusOnce = true;
+await openGarmin();
+await p.waitForFunction(() => /Pronto para enviar/.test(document.querySelector('#gm-status').textContent));
+const retried = apiCalls.slice(startCalls);
+assert.equal(retried.length, 2);
+assert.match(retried[0].auth, /^Bearer token-simulado-/);
+assert.match(retried[1].auth, /^Bearer token-renovado-/);
+assert.equal(sends().length, 0);
+await closeSheet();
+statusState = 'config_mismatch';
+const beforeMismatch = apiCalls.length;
+await openGarmin();
+await p.waitForFunction(() => /não correspondem/.test(document.querySelector('#gm-status').textContent));
+assert.equal(apiCalls.length - beforeMismatch, 1, 'configuração não dispara renovação');
+assert.ok(await p.isDisabled('#gm-send'));
+await closeSheet();
+statusState = 'ready';
+
 // 3) Mudança no plano entre prévia e confirmação invalida a confirmação
 await openGarmin();
 await p.waitForFunction(() => /Pronto/.test(document.querySelector('#gm-status').textContent));
@@ -106,7 +135,7 @@ await p.click('#gm-send'); await p.click('#gm-send', { force: true }).catch(() =
 await p.waitForSelector('#gm-close');
 assert.equal(sends().length, 1, 'um único pedido');
 const req = JSON.parse(sends()[0].body);
-assert.match(sends()[0].auth, /^Bearer token-simulado-/);
+assert.match(sends()[0].auth, /^Bearer token-renovado-/);
 assert.equal(req.sessions.length, 5); assert.equal(req.acknowledged, true);
 assert.ok(!('athlete' in req) && !('description' in req.sessions[0]), 'navegador não envia texto livre nem atleta');
 const txt = await p.textContent('#gm-out');

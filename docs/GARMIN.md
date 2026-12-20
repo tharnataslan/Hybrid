@@ -37,6 +37,12 @@ A autenticação usada é a **sincronização na nuvem que o Hybrid já tem** (S
 
 Nenhuma dessas variáveis é lida pelo navegador. A chave do Intervals.icu nunca vai para o JavaScript do app, para respostas HTTP, armazenamento do navegador ou logs. Para testar localmente com `vercel dev`, use um arquivo `.env.local` (ignorado pelo Git) com valores de teste; não copie a chave de produção.
 
+### Diagnóstico da autenticação
+- **Credenciais não correspondem**: confira as duas variáveis públicas com o arquivo `config.js` do mesmo deploy. Se estiver em Preview, confira esse ambiente (não apenas Production). Faça novo deploy após qualquer ajuste.
+- **Chave pública recusada**: confira a chave anon/publishable no Supabase. Nunca use a service_role.
+- **Sessão não validada**: o Hybrid tenta renovar a sessão uma vez ao consultar o status. Se continuar falhando, entre novamente na sincronização; se persistir, confira o deploy e os logs de autenticação. O envio de corridas nunca é repetido automaticamente.
+- **Conta não autorizada**: confira o UID do proprietário (não o e-mail). Não altere RLS ou permissões para contornar a validação.
+
 ## 3. Como usar no celular
 1. Aba **Corrida → Plano → Enviar corridas para Garmin**.
 2. Ajuste o período (sugestão: do primeiro dia elegível até o fim do planejamento importado).

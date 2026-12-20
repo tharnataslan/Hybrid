@@ -8,7 +8,7 @@ import { state, reloadFrom, subscribe } from './store.js';
 const CFG = globalThis.FIT_CONFIG || {};
 const TABLE = 'pp_records';
 export const sync = { available: !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY), user: null, busy: false, error: '', last: null, pending: 0 };
-let sb = null, timer = 0, watching = false, notify = () => {};
+let sb = null, clientPending = null, initPending = null, timer = 0, watching = false, notify = () => {};
 function watch() {
   if (watching) return;
   watching = true;
@@ -25,9 +25,13 @@ function loadLib() {
 }
 async function client() {
   if (sb) return sb;
-  await loadLib();
-  sb = globalThis.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pd-auth' } });
-  return sb;
+  if (!clientPending) {
+    clientPending = loadLib().then(() => {
+      sb = globalThis.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pd-auth' } });
+      return sb;
+    }).finally(() => { clientPending = null; });
+  }
+  return clientPending;
 }
 const lastKey = () => 'pd_sync_last_' + sync.user.id;
 const friendly = e => {
@@ -39,14 +43,19 @@ const friendly = e => {
   return m;
 };
 
-export async function initSync() {
+export function initSync() {
+  if (!initPending) initPending = restoreSync();
+  return initPending;
+}
+async function restoreSync() {
   if (!sync.available) return;
   // Só carrega a biblioteca se o usuário já ativou a sincronização antes
   if (!localStorage.getItem('pd_sync_on')) return;
   try {
     const c = await client();
-    const { data } = await c.auth.getSession();
-    if (data.session) { set({ user: data.session.user }); await countPending(); syncNow(); }
+    const { data, error } = await c.auth.getSession();
+    if (error) throw error;
+    if (data?.session && localStorage.getItem('pd_sync_on')) { set({ user: data.session.user }); await countPending(); syncNow(); }
   } catch (e) { set({ error: friendly(e) }); }
   watch();
 }
@@ -143,10 +152,36 @@ export async function fetchLegacyCloud() {
   };
 }
 
-/* Token da sessão atual (usado só pela integração Garmin opcional, para o servidor validar quem chama).
-   Não carrega a biblioteca nem inicia login: sem sincronização ativa, retorna null. */
+/* Sessão da integração Garmin: espera a restauração inicial e não confunde
+   falha de rede com logout. Nunca inicia login nem envia corridas. */
+function garminAuthError(error) {
+  const code = error?.code || '';
+  const status = error?.status;
+  if (['session_not_found', 'refresh_token_not_found', 'refresh_token_already_used', 'bad_jwt', 'invalid_jwt', 'session_expired', 'user_not_found'].includes(code)
+      || error?.name === 'AuthSessionMissingError' || status === 401 || status === 403) return 'unauthorized';
+  return 'auth_unavailable';
+}
+let garminRefresh = null;
+export async function garminSession({ refresh = false } = {}) {
+  if (!sync.available || !localStorage.getItem('pd_sync_on')) return { state: 'nosync' };
+  try {
+    await initSync();
+    if (!localStorage.getItem('pd_sync_on')) return { state: 'nosync' };
+    const c = await client();
+    let result;
+    if (refresh) {
+      if (!garminRefresh) garminRefresh = c.auth.refreshSession().finally(() => { garminRefresh = null; });
+      result = await garminRefresh;
+    } else result = await c.auth.getSession();
+    if (!localStorage.getItem('pd_sync_on')) return { state: 'nosync' };
+    if (result.error) return { state: garminAuthError(result.error) };
+    const session = result.data?.session;
+    if (!session?.access_token || !session.user?.id) return { state: 'unauthorized' };
+    if (sync.user && sync.user.id !== session.user.id) return { state: 'unauthorized' };
+    return { state: 'ready', token: session.access_token };
+  } catch (error) { return { state: garminAuthError(error) }; }
+}
+/* Compatibilidade com versões antigas do módulo Garmin durante a atualização PWA. */
 export async function accessToken() {
-  if (!sync.user || !sb) return null;
-  const { data } = await sb.auth.getSession();
-  return (data && data.session && data.session.access_token) || null;
+  return (await garminSession()).token || null;
 }
