@@ -1,6 +1,6 @@
 /* Service Worker — app shell em cache (stale-while-revalidate) para funcionar offline.
    Requisições ao Supabase (outra origem) nunca são cacheadas. */
-const V = 'hybrid-v3';
+const V = 'hybrid-v4';
 const SHELL = ['/', '/index.html', '/css/app.css', '/config.js', '/manifest.webmanifest',
   '/js/app.js', '/js/catalog.js', '/js/importer.js', '/js/util.js', '/js/db.js', '/js/model.js', '/js/store.js', '/js/ui.js', '/js/nav.js', '/js/charts.js', '/js/forms.js', '/js/editors.js', '/js/sync.js',
   '/js/views/dashboard.js', '/js/views/plan.js', '/js/views/runs.js', '/js/views/strength.js', '/js/views/food.js', '/js/views/profile.js', '/js/views/settings.js',

@@ -148,7 +148,7 @@ export function templatesFor(mod) {
   return JSON.parse(JSON.stringify(latestPlan(state)[PLAN_KEY[mod]]));
 }
 function layerCopy(layer, from, mod, modData) {
-  return { ...JSON.parse(JSON.stringify(layer)), id: uid(), source: 'edit', parent: layer.id, from: from > layer.from ? from : layer.from, createdAt: Date.now(), modules: { [mod]: modData } };
+  return { ...JSON.parse(JSON.stringify(layer)), id: uid(), source: 'edit', parent: layer.id, from: from > layer.from ? from : layer.from, createdAt: Math.max(Date.now(), ...(state.layers || []).map(l => (l.createdAt || 0) + 1)), modules: { [mod]: modData } };
 }
 export async function saveTemplates(mod, items) {
   const { from, layer } = sourceFor(mod);

@@ -1,12 +1,12 @@
 /* Editores manuais do planejamento, nas áreas específicas de cada modalidade.
    Salvam na fonte vigente (rotina semanal ou planejamento importado), sempre a partir
    de hoje (se o dia não começou) ou de amanhã: o passado nunca é reescrito. */
-import { state, saveTemplates, templatesFor, saveDayOverride, resetDay, saveCustomExercise } from './store.js';
+import { state, saveTemplates, templatesFor, sourceFor, saveDayOverride, resetDay, saveCustomExercise } from './store.js';
 import { dayView, ALL_DAYS, byTime, SET_TYPES, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
 import { esc, uid, today, fmtFull, fmtShort, parseNum, parsePace, fmtPace, splitList, num, parseDuration, fmtDuration } from './util.js';
-import { openSheet, field, inp, area, dayChips, toast, $, $$, icon, confirmSheet, KIND_ICON } from './ui.js';
-import { exSearchHTML, wireExSearch, totalsHTML } from './forms.js';
-import { loadTaco, searchFoods, findFood, muscleGroupOf, loadExercises } from './catalog.js';
+import { openSheet, field, inp, area, dayChips, daysLabel, toast, $, $$, icon, confirmSheet, KIND_ICON, edHead, kebab, openMenu, setScreen } from './ui.js';
+import { exSearchHTML, wireExSearch } from './forms.js';
+import { loadTaco, tacoReady, searchFoods, findFood, muscleGroupOf, loadExercises, nutrientTotals, TIMED_EXERCISES } from './catalog.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const daysFrom = fd => fd.getAll('days').map(Number);
@@ -17,6 +17,7 @@ async function commitTemplates(mod, mutate, msg) {
   const r = await saveTemplates(mod, items);
   toast(`${msg} · vale a partir de ${r.from === today() ? 'hoje' : fmtShort(r.from)}${r.layer ? ' (no planejamento importado)' : ''}`);
 }
+const delIcon = id => id ? `<button type="button" class="icon-btn danger" id="del-item" aria-label="Excluir">${icon('trash', 19)}</button>` : '';
 const delBtn = id => id ? `<button type="button" class="btn ghost danger" id="del-item">Excluir</button>` : '';
 function bindDelete(mod, id, label) {
   const b = $('#del-item');
@@ -28,63 +29,102 @@ function bindDelete(mod, id, label) {
 }
 const timeField = v => field('Horário (opcional)', inp('time', v || '', 'type="time"'));
 
-/* ---------- Musculação: ficha ---------- */
+/* ---------- Musculação: ficha (editor em tela cheia) ---------- */
+const SET_BADGE = { warmup: 'A', failure: 'F' };
+const SET_CYCLE = { warmup: 'normal', normal: 'failure', failure: 'warmup' };
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const crumbOf = (area, mod) => `${area} <span>/</span> ${sourceFor(mod).layer ? 'Planejamento importado' : 'Planejamento'}`;
 export function editStrength(id) {
   const src = templatesFor('strength').find(x => x.id === id);
   const s = src ? clone(src) : { id: '', name: '', groups: [], desc: '', time: '', days: [], exercises: [] };
   const exs = s.exercises;
-  const setRow = (ei, st, si) => `<div class="eset" data-ei="${ei}" data-si="${si}">
-      <select data-k="type" aria-label="Tipo">${Object.entries(SET_TYPES).map(([k, l]) => `<option value="${k}" ${st.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <input data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="rep" aria-label="Repetições (mínimo ou exato)">
-      <input data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="até" aria-label="Repetições máximas (faixa)">
-      <input data-k="load" inputmode="decimal" value="${st.load ?? ''}" placeholder="kg" aria-label="Carga planejada (kg)">
-      <button type="button" class="icon-btn sm" data-rmset="${ei}:${si}" aria-label="Remover série">${icon('close', 14)}</button>
-    </div>`;
-  const exRow = (e, ei) => `<div class="exb" data-ei="${ei}">
-      <div class="exb-h"><div><b>${ei + 1}. ${esc(e.name)}</b>${e.muscle ? `<span class="muted sm"> · ${esc(e.muscle)}</span>` : ''}</div>
-      <div class="row g6"><button type="button" class="icon-btn sm" data-mv="${ei}:-1" aria-label="Subir">${icon('up', 15)}</button><button type="button" class="icon-btn sm" data-mv="${ei}:1" aria-label="Descer">${icon('down', 15)}</button><button type="button" class="icon-btn sm" data-rmex="${ei}" aria-label="Remover exercício">${icon('trash', 15)}</button></div></div>
-      <div class="eset head"><span>Tipo</span><span>Rep</span><span>Até</span><span>Carga</span><span></span></div>
-      ${e.sets.map((st, si) => setRow(ei, st, si)).join('')}
-      <button type="button" class="linkbtn" data-addset="${ei}">${icon('plus', 13)} Série</button>
-    </div>`;
+  const ui = { open: exs.length ? 0 : -1, reorder: false, adding: !exs.length, notes: new Set() };
+  const badge = (e, st, si) => st.type === 'normal' ? String(e.sets.slice(0, si + 1).filter(x => x.type === 'normal').length) : SET_BADGE[st.type];
+  const setRow = (e, ei, st, si) => `<div class="sgrid" data-ei="${ei}" data-si="${si}">
+      <button type="button" class="sbadge t-${st.type}" data-stype="${ei}:${si}" aria-label="Série ${si + 1}: ${SET_TYPES[st.type]}. Toque para alterar o tipo">${badge(e, st, si)}</button>
+      <input class="cell" data-k="load" inputmode="decimal" value="${st.load ?? ''}" placeholder="–" aria-label="Carga planejada (kg)">
+      <div class="rr"><input class="cell" data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="–" aria-label="Repetições (mínimo ou exato)"><span>a</span><input class="cell" data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="–" aria-label="Repetições (máximo da faixa, opcional)"></div>
+      ${kebab(`data-setmenu="${ei}:${si}"`, 'Opções da série')}
+    </div>${st.note || ui.notes.has(st.id) ? `<div class="snote" data-ei="${ei}" data-si="${si}"><input data-k="note" value="${esc(st.note || '')}" maxlength="1000" placeholder="Observação da série"></div>` : ''}`;
+  const exCard = (e, ei) => {
+    if (ui.reorder) return `<div class="ecard exc mini"><div class="exc-t"><h3>${esc(e.name)}</h3><p>${plural(e.sets.length, 'série planejada', 'séries planejadas')}</p></div><div class="row g6"><button type="button" class="icon-btn sm" data-mv="${ei}:-1" aria-label="Subir" ${ei ? '' : 'disabled'}>${icon('up', 16)}</button><button type="button" class="icon-btn sm" data-mv="${ei}:1" aria-label="Descer" ${ei < exs.length - 1 ? '' : 'disabled'}>${icon('down', 16)}</button></div></div>`;
+    if (ei !== ui.open) return `<button type="button" class="ecard exc mini" data-openex="${ei}"><span class="exc-t"><h3>${esc(e.name)}</h3><p>${plural(e.sets.length, 'série planejada', 'séries planejadas')}</p></span>${icon('right', 18)}</button>`;
+    return `<section class="ecard exc" data-ei="${ei}">
+      <div class="exc-h"><div class="exc-t"><h3>${esc(e.name)}</h3>${e.muscle ? `<p>${esc(e.muscle)}</p>` : ''}</div>${kebab(`data-exmenu="${ei}"`, 'Opções do exercício')}</div>
+      ${TIMED_EXERCISES.has(e.ex) ? '<p class="muted sm">Exercício de tempo: anote a duração na observação da série; repetições não representam segundos.</p>' : ''}
+      <div class="sgrid head"><span>Série</span><span>Carga (kg)</span><span>Repetições</span><span></span></div>
+      ${e.sets.map((st, si) => setRow(e, ei, st, si)).join('')}
+      <button type="button" class="btn addbtn" data-addset="${ei}">${icon('plus', 16, 2.2)} Adicionar série</button>
+      <p class="legend">A = aquecimento · F = até a falha</p>
+    </section>`;
+  };
   const body = () => `
-    ${field('Nome da ficha', inp('name', s.name, 'maxlength="100" required placeholder="ex.: Treino A"'))}
-    <div class="field"><span>Dias da semana</span>${dayChips('days', s.days)}</div>
-    <div class="grid2">${timeField(s.time)}<div></div></div>
-    <p class="eyebrow">Exercícios na ordem prevista</p>
-    <div id="exlist">${exs.map(exRow).join('') || '<p class="muted sm">Adicione exercícios da biblioteca.</p>'}</div>
-    <div class="addex open">${exSearchHTML()}</div>
-    ${field('Observação', area('desc', s.desc, 'maxlength="1000" placeholder="Opcional"'))}`;
+    ${edHead(s.name.trim() || (id ? 'Treino' : 'Novo treino'), crumbOf('Musculação', 'strength'))}
+    <section class="ecard">
+      ${field('Nome', inp('name', s.name, 'maxlength="100" required placeholder="ex.: Treino A"'))}
+      <div class="field"><span>Dias da semana</span>${dayChips('days', s.days)}</div>
+      ${field('Horário (opcional)', inp('time', s.time || '', 'type="time"'))}
+    </section>
+    <div class="sec-h"><h2>Exercícios</h2>${exs.length > 1 ? `<button type="button" class="tlink" data-reorder>${ui.reorder ? 'Concluir' : 'Reordenar'}</button>` : ''}</div>
+    ${exs.map(exCard).join('') || '<p class="muted sm">Nenhum exercício. Adicione da biblioteca.</p>'}
+    ${ui.adding && !ui.reorder ? `<section class="ecard addex">${exSearchHTML()}</section>` : ''}
+    ${ui.reorder ? '' : `<button type="button" class="btn addbtn lg" data-addex>${icon('plus', 16, 2.2)} Adicionar exercício</button>`}
+    <section class="ecard">${field('Observação do treino', area('desc', s.desc, 'maxlength="1000" placeholder="Opcional"'))}</section>`;
   const readBack = f => {
     s.name = f.name.value; s.days = [...f.querySelectorAll('input[name=days]:checked')].map(x => +x.value); s.time = f.time.value; s.desc = f.desc.value;
-    $$('.eset[data-ei]', f).forEach(el => {
+    $$('.sgrid[data-ei]', f).forEach(el => {
       const st = exs[+el.dataset.ei].sets[+el.dataset.si];
-      $$('[data-k]', el).forEach(x => { const k = x.dataset.k; st[k] = k === 'type' ? x.value : (x.value.trim() === '' ? null : parseNum(x.value)); });
+      $$('[data-k]', el).forEach(x => { st[x.dataset.k] = x.value.trim() === '' ? null : parseNum(x.value); });
     });
+    $$('.snote', f).forEach(el => { exs[+el.dataset.ei].sets[+el.dataset.si].note = $('input', el).value.trim(); });
   };
-  const rerender = f => { readBack(f); $('.sheet-b', f).innerHTML = body() + '<p class="form-err" role="alert"></p>'; wire(f); };
+  const rerender = f => { const b = $('.sheet-b', f), y = b.scrollTop; b.innerHTML = body() + '<p class="form-err" role="alert"></p>'; b.scrollTop = y; wire(f); };
+  const at = v => v.split(':').map(Number);
   const wire = f => {
-    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), type: last.type === 'warmup' ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null }); rerender(f); });
-    $$('[data-rmset]', f).forEach(b => b.onclick = () => { readBack(f); const [ei, si] = b.dataset.rmset.split(':').map(Number); exs[ei].sets.splice(si, 1); rerender(f); });
-    $$('[data-rmex]', f).forEach(b => b.onclick = () => { readBack(f); exs.splice(+b.dataset.rmex, 1); rerender(f); });
-    $$('[data-mv]', f).forEach(b => b.onclick = () => { readBack(f); const [ei, d] = b.dataset.mv.split(':').map(Number); const j = ei + d; if (j < 0 || j >= exs.length) return; [exs[ei], exs[j]] = [exs[j], exs[ei]]; rerender(f); });
-    wireExSearch($('.exsearch', f), e => { readBack(f); exs.push({ id: uid(), ex: e.id, name: e.name, muscle: e.muscle || '', sets: [{ id: uid(), type: 'normal', reps: null, repsMax: null, load: null }] }); rerender(f); });
+    f.name.addEventListener('input', () => { $('.ed-head h1', f).textContent = f.name.value.trim() || 'Novo treino'; });
+    const rd = $('[data-reorder]', f); if (rd) rd.onclick = () => { readBack(f); ui.reorder = !ui.reorder; rerender(f); };
+    $$('[data-openex]', f).forEach(b => b.onclick = () => { readBack(f); ui.open = +b.dataset.openex; rerender(f); });
+    $$('[data-mv]', f).forEach(b => b.onclick = () => { const [ei, d] = at(b.dataset.mv); const j = ei + d; if (j < 0 || j >= exs.length) return; readBack(f); [exs[ei], exs[j]] = [exs[j], exs[ei]]; if (ui.open === ei) ui.open = j; else if (ui.open === j) ui.open = ei; rerender(f); });
+    $$('[data-stype]', f).forEach(b => b.onclick = () => { readBack(f); const [ei, si] = at(b.dataset.stype); const st = exs[ei].sets[si]; st.type = SET_CYCLE[st.type] || 'normal'; rerender(f); });
+    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), note: '', type: last.type === 'warmup' ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }); rerender(f); });
+    $$('[data-setmenu]', f).forEach(b => b.onclick = () => {
+      readBack(f);
+      const [ei, si] = at(b.dataset.setmenu), e = exs[ei], st = e.sets[si];
+      openMenu(b, [
+        ...Object.entries(SET_TYPES).map(([k, l]) => ({ label: l, on: st.type === k, fn: () => { st.type = k; rerender(f); } })),
+        { label: st.note || ui.notes.has(st.id) ? 'Remover observação' : 'Observação', fn: () => { if (st.note || ui.notes.has(st.id)) { st.note = ''; ui.notes.delete(st.id); } else ui.notes.add(st.id); rerender(f); const n = $(`.snote[data-ei="${ei}"][data-si="${si}"] input`, f); if (n) n.focus(); } },
+        { label: 'Duplicar série', fn: () => { e.sets.splice(si + 1, 0, { ...clone(st), id: uid() }); rerender(f); } },
+        { label: 'Remover série', danger: true, fn: () => { e.sets.splice(si, 1); rerender(f); } },
+      ]);
+    });
+    $$('[data-exmenu]', f).forEach(b => b.onclick = () => {
+      readBack(f);
+      const ei = +b.dataset.exmenu;
+      openMenu(b, [
+        ...(ei > 0 ? [{ label: 'Mover para cima', fn: () => { [exs[ei - 1], exs[ei]] = [exs[ei], exs[ei - 1]]; ui.open = ei - 1; rerender(f); } }] : []),
+        ...(ei < exs.length - 1 ? [{ label: 'Mover para baixo', fn: () => { [exs[ei + 1], exs[ei]] = [exs[ei], exs[ei + 1]]; ui.open = ei + 1; rerender(f); } }] : []),
+        { label: 'Remover exercício', danger: true, fn: () => { exs.splice(ei, 1); ui.open = Math.min(ui.open, exs.length - 1); rerender(f); } },
+      ]);
+    });
+    const ax = $('[data-addex]', f); if (ax) ax.onclick = () => { readBack(f); ui.adding = !ui.adding; rerender(f); const q = $('[data-exq]', f); if (q) { q.focus(); q.scrollIntoView({ block: 'center' }); } };
+    const es = $('.exsearch', f);
+    if (es) wireExSearch(es, e => { readBack(f); exs.push({ id: uid(), ex: e.id, name: e.name, muscle: e.muscle || '', sets: [{ id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }] }); ui.open = exs.length - 1; ui.adding = false; rerender(f); const c = $('.exc:not(.mini)', f); if (c) c.scrollIntoView({ block: 'start' }); });
   };
-  openSheet(id ? 'Editar ficha' : 'Nova ficha', body(), {
-    wide: true, secondary: delBtn(id), onOpen: f => { wire(f); bindDelete('strength', id, 'ficha'); },
+  openSheet(id ? 'Editar treino' : 'Novo treino', body(), {
+    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), onOpen: f => { wire(f); bindDelete('strength', id, 'treino'); },
     onSubmit: async f => {
       readBack(f);
       const name = s.name.trim();
-      if (!name) return 'Informe o nome da ficha.';
+      if (!name) return 'Informe o nome do treino.';
       if (!s.days.length) return 'Selecione ao menos um dia da semana.';
       for (const e of exs) for (const st of e.sets) {
         if ([st.reps, st.repsMax, st.load].some(x => Number.isNaN(x))) return `${e.name}: use apenas números.`;
         if (st.reps != null && (st.reps < 1 || !Number.isInteger(st.reps))) return `${e.name}: repetições devem ser inteiros positivos.`;
-        if (st.repsMax != null && (st.reps == null || st.repsMax < st.reps)) return `${e.name}: o máximo da faixa deve ser maior ou igual ao mínimo.`;
+        if (st.repsMax != null && (st.reps == null || st.repsMax < st.reps || !Number.isInteger(st.repsMax))) return `${e.name}: o máximo da faixa deve ser maior ou igual ao mínimo.`;
         if (st.load != null && st.load < 0) return `${e.name}: carga inválida.`;
       }
       const groups = [...new Set(exs.map(e => muscleGroupOf(e.muscle)).filter(Boolean))];
-      await commitTemplates('strength', list => upsert(list, { ...s, id: s.id || uid(), name, groups: groups.length ? groups : s.groups, exercises: exs }), id ? 'Ficha atualizada' : 'Ficha criada');
+      await commitTemplates('strength', list => upsert(list, { ...s, id: s.id || uid(), name, groups: groups.length ? groups : s.groups, exercises: exs }), id ? 'Treino atualizado' : 'Treino criado');
     },
   });
   loadExercises().catch(() => {});
@@ -107,42 +147,163 @@ export function editCustomExercise(ex = null) {
   });
 }
 
-/* ---------- Corrida ---------- */
+/* ---------- Corrida (editor em tela cheia, com subtela de etapa) ---------- */
+const distTxt = m => m >= 1000 ? `${num(m / 1000, 2)} km` : `${m} m`;
+const measureTxt = (d, t) => [d ? distTxt(d) : '', t ? fmtDuration(t) : ''].filter(Boolean).join(' + ');
+const stepSub = b => [measureTxt(b.distM, b.durSec), b.paceSec ? `${fmtPace(b.paceSec)}/km` : '', b.note].filter(Boolean).map(esc).join(' <span>/</span> ');
+/* Sequência esquemática (não é escala de tempo): aquecimento/desaquecimento largos, tiros altos, recuperações baixas. */
+function runBars(blocks) {
+  const seq = [];
+  for (const b of blocks) {
+    const n = Math.min(b.reps, 12);
+    for (let k = 0; k < n; k++) { seq.push(b.type); if (b.rec && k < n - 1) seq.push('rec'); }
+  }
+  return seq.length ? `<div class="rbars" aria-hidden="true">${seq.slice(0, 48).map(t => `<i class="b-${t}"></i>`).join('')}</div>` : '';
+}
+function plannedDistM(r, blocks) {
+  if (r.km != null) return { m: Math.round(r.km * 1000), from: '' };
+  if (!blocks.length || !blocks.every(b => b.distM && (!b.rec || b.rec.distM || !b.rec.durSec) && !(b.durSec && !b.distM))) return null;
+  return { m: blocks.reduce((s, b) => s + b.distM * b.reps + (b.rec && b.rec.distM ? b.rec.distM * (b.reps - 1) : 0), 0), from: 'pela soma das etapas' };
+}
 export function editRun(id) {
   const src = templatesFor('run').find(x => x.id === id);
   const r = src ? clone(src) : { id: '', type: 'rodagem_leve', title: '', time: '', km: null, pace: null, blocks: [], notes: '', days: [] };
-  let unit = r.km != null && r.km < 1 ? 'm' : 'km';
   const blocks = r.blocks;
-  const bRow = (b, i) => `<div class="blk" data-i="${i}">
-      <div class="blk-h"><select data-k="type" aria-label="Tipo de bloco">${Object.entries(BLOCK_TYPES).map(([k, l]) => `<option value="${k}" ${b.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="icon-btn sm" data-rmb="${i}" aria-label="Remover bloco">${icon('trash', 15)}</button></div>
-      <div class="grid3">${field('Repetições', `<input data-k="reps" inputmode="numeric" value="${b.reps ?? 1}">`)}${field('Distância (m)', `<input data-k="distM" inputmode="numeric" value="${b.distM ?? ''}">`)}${field('Duração', `<input data-k="durSec" inputmode="numeric" placeholder="mm:ss" value="${b.durSec ? fmtDuration(b.durSec) : ''}">`)}</div>
-      <div class="grid3">${field('Ritmo (/km)', `<input data-k="paceSec" inputmode="numeric" placeholder="mm:ss" value="${b.paceSec ? fmtPace(b.paceSec) : ''}">`)}${field('Recup. (m)', `<input data-k="recDist" inputmode="numeric" value="${b.rec && b.rec.distM ? b.rec.distM : ''}">`)}${field('Recup. (tempo)', `<input data-k="recDur" inputmode="numeric" placeholder="mm:ss" value="${b.rec && b.rec.durSec ? fmtDuration(b.rec.durSec) : ''}">`)}</div>
-    </div>`;
-  const body = () => `
-    <div class="grid2">${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}${field('Título (opcional)', inp('title', r.title, 'maxlength="100" placeholder="ex.: Tiros de 400 m"'))}</div>
-    <div class="grid2">${field('Distância', `<div class="unit"><input name="dist" inputmode="decimal" value="${r.km == null ? '' : unit === 'm' ? Math.round(r.km * 1000) : num(r.km, 3)}" placeholder="opcional"><select name="unit" aria-label="Unidade"><option ${unit === 'km' ? 'selected' : ''}>km</option><option ${unit === 'm' ? 'selected' : ''}>m</option></select></div>`)}${field('Ritmo-alvo (/km)', inp('pace', r.pace ? fmtPace(r.pace) : '', 'inputmode="numeric" placeholder="mm:ss (opcional)"'))}</div>
-    <div class="field"><span>Dias da semana</span>${dayChips('days', r.days)}</div>
-    <div class="grid2">${timeField(r.time)}<div></div></div>
-    <p class="eyebrow">Blocos (opcional)</p>
-    <div id="blks">${blocks.map(bRow).join('')}</div>
-    <button type="button" class="btn soft sm" data-addb>${icon('plus', 14)} Bloco</button>
-    ${field('Observação', area('notes', r.notes, 'maxlength="1000" placeholder="Opcional"'))}`;
+  let unit = r.km != null && r.km < 1 ? 'm' : 'km';
+  const ui = { reorder: false, notes: !!r.notes, step: null };
+  const headTitle = () => r.title.trim() || RUN_TYPES[r.type] || 'Nova corrida';
+  const summary = () => {
+    const d = plannedDistM(r, blocks), reps = Math.max(0, ...blocks.map(b => b.reps));
+    return `<div class="rsum-t"><div><span class="lbl">Distância prevista</span><b class="big">${d ? distTxt(d.m).replace('.', ',') : '—'}</b>${d && d.from ? `<small class="muted">${d.from}</small>` : ''}</div>${reps > 1 ? `<div class="r"><span class="lbl">Repetições</span><b class="big">${reps}×</b></div>` : ''}</div>
+      ${runBars(blocks)}<p class="muted sm">${blocks.length ? 'Sequência esquemática das etapas' : 'Sem etapas: vale a distância e o ritmo gerais.'}</p>`;
+  };
+  const stepBtn = (b, i, rec) => `<button type="button" class="step" data-step="${i}"${rec ? ' data-rec' : ''}><i class="dot b-${rec ? 'rec' : b.type}"></i><span><b>${rec ? 'Recuperação' : BLOCK_TYPES[b.type]}</b><small>${rec ? esc(measureTxt(b.rec.distM, b.rec.durSec)) : stepSub(b) || 'sem medida'}</small></span></button>`;
+  const ctrl = i => ui.reorder
+    ? `<div class="row g6"><button type="button" class="icon-btn sm" data-bmv="${i}:-1" aria-label="Subir" ${i ? '' : 'disabled'}>${icon('up', 16)}</button><button type="button" class="icon-btn sm" data-bmv="${i}:1" aria-label="Descer" ${i < blocks.length - 1 ? '' : 'disabled'}>${icon('down', 16)}</button></div>`
+    : kebab(`data-bmenu="${i}"`, 'Opções da etapa');
+  const stepRow = (b, i) => b.reps > 1
+    ? `<div class="sgroup"><div class="sg-h"><b>Repetir ${b.reps}×</b>${ctrl(i)}</div>${stepBtn(b, i)}${b.rec ? stepBtn(b, i, true) : ''}</div>`
+    : `<div class="steprow">${stepBtn(b, i)}${ctrl(i)}</div>`;
+  const listBody = () => `
+    ${edHead(headTitle(), crumbOf('Corrida', 'run'))}
+    <section class="ecard rsum" id="rsum">${summary()}</section>
+    <section class="ecard">
+      ${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${field('Nome (opcional)', inp('title', r.title, 'maxlength="100" placeholder="ex.: Tiros de 800 m"'))}
+      <div class="grid2">${field('Distância total', `<div class="unit"><input name="dist" inputmode="decimal" value="${r.km == null ? '' : unit === 'm' ? Math.round(r.km * 1000) : num(r.km, 3)}" placeholder="–"><select name="unit" aria-label="Unidade"><option ${unit === 'km' ? 'selected' : ''}>km</option><option ${unit === 'm' ? 'selected' : ''}>m</option></select></div>`)}${field('Ritmo-alvo (min/km)', inp('pace', r.pace ? fmtPace(r.pace) : '', 'inputmode="numeric" placeholder="mm:ss (opcional)"'))}</div>
+      <div class="field"><span>Dias da semana</span>${dayChips('days', r.days)}</div>
+      ${field('Horário (opcional)', inp('time', r.time || '', 'type="time"'))}
+    </section>
+    <section class="ecard nrow"><div class="row sp"><b>Notas do treino</b><button type="button" class="tlink" data-notes>${ui.notes ? 'Fechar' : 'Editar ›'}</button></div>
+      <textarea name="notes" rows="3" maxlength="1000" placeholder="Opcional" ${ui.notes ? '' : 'hidden'}>${esc(r.notes || '')}</textarea>${!ui.notes && r.notes ? `<p class="muted sm clamp">${esc(r.notes)}</p>` : ''}</section>
+    <div class="sec-h"><h2>Etapas</h2>${blocks.length > 1 ? `<button type="button" class="tlink" data-reorder>${ui.reorder ? 'Concluir' : 'Reordenar'}</button>` : ''}</div>
+    <section class="ecard steps">${blocks.map(stepRow).join('') || '<p class="muted sm">Nenhuma etapa. Opcional, para treinos estruturados.</p>'}</section>
+    ${ui.reorder ? '' : `<div class="grid2 addrow"><button type="button" class="btn addbtn lg" data-addstep>${icon('plus', 16, 2.2)} Etapa</button><button type="button" class="btn addbtn lg" data-addrep>${icon('plus', 16, 2.2)} Repetição</button></div>`}`;
+  // ----- subtela da etapa -----
+  const seg = (name, cur, opts) => `<div class="seg2" role="group">${opts.map(([k, l]) => `<button type="button" data-${name}="${k}" class="${cur === k ? 'on' : ''}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+  const stepBody = () => {
+    const d = ui.step.d;
+    return `${edHead(BLOCK_TYPES[d.type], +d.reps > 1 ? 'Etapa do bloco intervalado' : 'Etapa da corrida')}
+    <section class="ecard">
+      ${field('Tipo de etapa', `<select name="stype">${Object.entries(BLOCK_TYPES).map(([k, l]) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      <hr>
+      <div class="field"><span>Duração</span>${seg('dmode', d.dmode, [['dist', 'Distância'], ['time', 'Tempo'], ...(d.both ? [['both', 'Ambos']] : [])])}</div>
+      ${d.dmode !== 'time' ? field('Distância (m)', inp('sdist', d.dist, 'inputmode="numeric" placeholder="ex.: 800"')) : ''}
+      ${d.dmode !== 'dist' ? field('Tempo (mm:ss)', inp('sdur', d.dur, 'inputmode="numeric" placeholder="ex.: 3:00"')) : ''}
+    </section>
+    <section class="ecard">
+      ${field('Meta de intensidade · ritmo-alvo (min/km)', inp('space', d.pace, 'inputmode="numeric" placeholder="mm:ss (opcional)"'))}
+    </section>
+    <section class="ecard">
+      ${field('Repetições', inp('sreps', d.reps, 'inputmode="numeric"'), 'Mais de 1 forma um bloco intervalado.')}
+      ${+d.reps > 1 ? `<div class="field"><span>Recuperação entre repetições</span>${seg('rmode', d.rmode, [['none', 'Nenhuma'], ['dist', 'Distância'], ['time', 'Tempo']])}</div>
+      ${d.rmode === 'dist' ? field('Recuperação (m)', inp('srec', d.rec, 'inputmode="numeric" placeholder="ex.: 200"')) : d.rmode === 'time' ? field('Recuperação (mm:ss)', inp('srec', d.rec, 'inputmode="numeric" placeholder="ex.: 1:30"')) : ''}` : ''}
+    </section>
+    <section class="ecard">${field('Observação', area('snote', d.note, 'maxlength="1000" placeholder="Opcional"'))}</section>`;
+  };
+  const readStep = f => {
+    const d = ui.step.d, g = n => f.elements[n] ? f.elements[n].value : null;
+    d.type = g('stype') ?? d.type; d.reps = g('sreps') ?? d.reps; d.pace = g('space') ?? d.pace; d.note = g('snote') ?? d.note;
+    if (g('sdist') != null) d.dist = g('sdist'); if (g('sdur') != null) d.dur = g('sdur'); if (g('srec') != null) d[d.rmode === 'dist' ? 'recDist' : 'recDur'] = g('srec');
+    d.rec = d.rmode === 'dist' ? d.recDist : d.recDur;
+  };
   const readBack = f => {
+    if (ui.step) return readStep(f);
     r.type = f.type.value; r.title = f.title.value; r.time = f.time.value; r.notes = f.notes.value; unit = f.unit.value;
     r._dist = f.dist.value; r._pace = f.pace.value; r.days = [...f.querySelectorAll('input[name=days]:checked')].map(x => +x.value);
-    $$('.blk', f).forEach(el => {
-      const b = blocks[+el.dataset.i]; const g = k => $(`[data-k=${k}]`, el).value.trim();
-      b.type = g('type'); b._reps = g('reps'); b._distM = g('distM'); b._durSec = g('durSec'); b._paceSec = g('paceSec'); b._recDist = g('recDist'); b._recDur = g('recDur');
-    });
+    const d = parseNum(r._dist); r.km = d == null || Number.isNaN(d) || d <= 0 ? null : unit === 'm' ? d / 1000 : d;
   };
-  const rerender = f => { readBack(f); $('.sheet-b', f).innerHTML = body() + '<p class="form-err" role="alert"></p>'; wire(f); f.dist.value = r._dist; f.pace.value = r._pace; $$('.blk', f).forEach(el => { const b = blocks[+el.dataset.i]; if (b._reps != null) { const s = (k, v) => { $(`[data-k=${k}]`, el).value = v; }; s('reps', b._reps); s('distM', b._distM); s('durSec', b._durSec); s('paceSec', b._paceSec); s('recDist', b._recDist); s('recDur', b._recDur); } }); };
+  const draw = (f, html) => { const b = $('.sheet-b', f), y = b.scrollTop; b.innerHTML = html + '<p class="form-err" role="alert"></p>'; b.scrollTop = y; wire(f); };
+  const rerender = f => { readBack(f); draw(f, ui.step ? stepBody() : listBody()); if (!ui.step) { f.dist.value = r._dist ?? f.dist.value; f.pace.value = r._pace ?? f.pace.value; } };
+  const openStep = (f, i, fresh) => {
+    readBack(f);
+    const b = fresh || blocks[i];
+    ui.step = { i, isNew: !!fresh, d: {
+      type: b.type, reps: String(b.reps), both: !!(b.distM && b.durSec), dmode: b.distM && b.durSec ? 'both' : b.durSec ? 'time' : 'dist',
+      dist: b.distM ? String(b.distM) : '', dur: b.durSec ? fmtDuration(b.durSec) : '', pace: b.paceSec ? fmtPace(b.paceSec) : '', note: b.note || '',
+      rmode: b.rec ? (b.rec.distM ? 'dist' : 'time') : (b.reps > 1 ? 'none' : 'none'), recDist: b.rec && b.rec.distM ? String(b.rec.distM) : '', recDur: b.rec && b.rec.durSec ? fmtDuration(b.rec.durSec) : '',
+    } };
+    ui.step.d.rec = ui.step.d.rmode === 'dist' ? ui.step.d.recDist : ui.step.d.recDur;
+    f._back = () => closeStep(f);
+    setScreen(f, { title: 'Editar etapa', submitLabel: 'Salvar etapa', action: false });
+    draw(f, stepBody());
+    $('.sheet-b', f).scrollTop = 0;
+  };
+  const closeStep = f => { ui.step = null; f._back = null; setScreen(f, { title: id ? 'Editar corrida' : 'Nova corrida', submitLabel: 'Salvar treino', action: true }); draw(f, listBody()); f.dist.value = r._dist ?? ''; f.pace.value = r._pace ?? ''; };
+  const saveStep = f => {
+    readStep(f);
+    const d = ui.step.d;
+    const reps = parseNum(d.reps), distM = d.dmode !== 'time' ? parseNum(d.dist) : null, durSec = d.dmode !== 'dist' ? parseDuration(d.dur) : null, paceSec = parsePace(d.pace);
+    if (!(reps >= 1) || !Number.isInteger(reps) || reps > 1000) return 'Repetições: use um número inteiro a partir de 1.';
+    if (d.dmode !== 'time' && (!(distM > 0) || !Number.isInteger(distM))) return 'Informe a distância em metros (número inteiro).';
+    if (d.dmode !== 'dist' && (Number.isNaN(durSec) || !(durSec > 0))) return 'Informe o tempo em mm:ss (ex.: 3:00).';
+    if (Number.isNaN(paceSec)) return 'Ritmo inválido. Use mm:ss (ex.: 4:30).';
+    let rec = null;
+    if (reps > 1 && d.rmode !== 'none') {
+      const v = d.rmode === 'dist' ? parseNum(d.rec) : parseDuration(d.rec);
+      if (Number.isNaN(v) || !(v > 0) || (d.rmode === 'dist' && !Number.isInteger(v))) return d.rmode === 'dist' ? 'Recuperação: informe os metros (número inteiro).' : 'Recuperação: informe o tempo em mm:ss.';
+      rec = d.rmode === 'dist' ? { distM: v, durSec: null } : { distM: null, durSec: v };
+    }
+    const old = ui.step.isNew ? {} : blocks[ui.step.i];
+    const nb = normalizeBlock({ id: old.id || uid(), type: d.type, reps, distM, durSec, paceSec, rec, note: d.note.trim() });
+    if (ui.step.isNew) blocks.push(nb); else blocks[ui.step.i] = nb;
+    closeStep(f);
+    return false;
+  };
+  const at = v => v.split(':').map(Number);
   const wire = f => {
-    $('[data-addb]', f).onclick = () => { readBack(f); blocks.push({ id: uid(), type: 'trabalho', reps: 1, distM: null, durSec: null, paceSec: null, rec: null, note: '' }); rerender(f); };
-    $$('[data-rmb]', f).forEach(b => b.onclick = () => { readBack(f); blocks.splice(+b.dataset.rmb, 1); rerender(f); });
+    if (ui.step) {
+      const d = ui.step.d;
+      $$('[data-dmode]', f).forEach(b => b.onclick = () => { readStep(f); d.dmode = b.dataset.dmode; rerender(f); });
+      $$('[data-rmode]', f).forEach(b => b.onclick = () => { readStep(f); d.rmode = b.dataset.rmode; d.rec = d.rmode === 'dist' ? d.recDist : d.recDur; rerender(f); });
+      f.stype.addEventListener('change', () => { $('.ed-head h1', f).textContent = BLOCK_TYPES[f.stype.value]; });
+      f.sreps.addEventListener('change', () => { readStep(f); if (+d.reps > 1 && !d.rmode) d.rmode = 'none'; rerender(f); });
+      return;
+    }
+    const upd = () => { readBack(f); $('#rsum', f).innerHTML = summary(); $('.ed-head h1', f).textContent = headTitle(); };
+    ['dist', 'unit', 'title', 'type'].forEach(n => f[n].addEventListener(n === 'unit' || n === 'type' ? 'change' : 'input', upd));
+    $('[data-notes]', f).onclick = () => { readBack(f); ui.notes = !ui.notes; rerender(f); if (ui.notes) f.notes.focus(); };
+    const rd = $('[data-reorder]', f); if (rd) rd.onclick = () => { readBack(f); ui.reorder = !ui.reorder; rerender(f); };
+    $$('[data-step]', f).forEach(b => b.onclick = () => openStep(f, +b.dataset.step));
+    $$('[data-bmv]', f).forEach(b => b.onclick = () => { const [i, dd] = at(b.dataset.bmv); const j = i + dd; if (j < 0 || j >= blocks.length) return; readBack(f); [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; rerender(f); });
+    $$('[data-bmenu]', f).forEach(b => b.onclick = () => {
+      readBack(f);
+      const i = +b.dataset.bmenu;
+      openMenu(b, [
+        { label: 'Editar etapa', fn: () => openStep(f, i) },
+        ...(i > 0 ? [{ label: 'Mover para cima', fn: () => { [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]]; rerender(f); } }] : []),
+        ...(i < blocks.length - 1 ? [{ label: 'Mover para baixo', fn: () => { [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]]; rerender(f); } }] : []),
+        { label: 'Duplicar', fn: () => { blocks.splice(i + 1, 0, { ...clone(blocks[i]), id: uid() }); rerender(f); } },
+        { label: 'Remover', danger: true, fn: () => { blocks.splice(i, 1); rerender(f); } },
+      ]);
+    });
+    const as = $('[data-addstep]', f); if (as) as.onclick = () => openStep(f, -1, { type: blocks.length ? 'trabalho' : 'aquecimento', reps: 1, distM: null, durSec: null, paceSec: null, rec: null, note: '' });
+    const ar = $('[data-addrep]', f); if (ar) ar.onclick = () => openStep(f, -1, { type: 'trabalho', reps: 4, distM: null, durSec: null, paceSec: null, rec: null, note: '' });
   };
-  openSheet(id ? 'Editar corrida' : 'Nova corrida', body(), {
-    wide: true, secondary: delBtn(id), onOpen: f => { wire(f); bindDelete('run', id, 'corrida'); },
+  openSheet(id ? 'Editar corrida' : 'Nova corrida', listBody(), {
+    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), onOpen: f => { wire(f); bindDelete('run', id, 'corrida'); },
     onSubmit: async f => {
+      if (ui.step) return saveStep(f);
       readBack(f);
       const d = parseNum(r._dist), pace = parsePace(r._pace);
       if (Number.isNaN(d) || (d != null && d <= 0)) return 'Distância inválida.';
@@ -150,55 +311,75 @@ export function editRun(id) {
       if (km != null && km > 400) return 'Distância inválida.';
       if (Number.isNaN(pace)) return 'Ritmo inválido. Use mm:ss (ex.: 5:30).';
       if (!r.days.length) return 'Selecione ao menos um dia da semana.';
-      const out = [];
-      for (const [i, b] of blocks.entries()) {
-        const reps = parseNum(b._reps), distM = parseNum(b._distM), durSec = parseDuration(b._durSec), paceSec = parsePace(b._paceSec), recDist = parseNum(b._recDist), recDur = parseDuration(b._recDur);
-        if ([reps, distM, durSec, paceSec, recDist, recDur].some(x => Number.isNaN(x))) return `Bloco ${i + 1}: valores inválidos (tempo em mm:ss).`;
-        if (!(reps >= 1) || !Number.isInteger(reps)) return `Bloco ${i + 1}: repetições devem ser um inteiro positivo.`;
-        if (!(distM > 0) && !(durSec > 0)) return `Bloco ${i + 1}: informe distância ou duração.`;
-        out.push(normalizeBlock({ id: b.id, type: b.type, reps, distM, durSec, paceSec, rec: (recDist || recDur) && reps > 1 ? { distM: recDist, durSec: recDur } : null }));
-      }
       const { _dist, _pace, ...clean } = r;
-      await commitTemplates('run', list => upsert(list, { ...clean, id: r.id || uid(), title: r.title.trim(), km, pace, blocks: out, notes: r.notes.trim() }), id ? 'Corrida atualizada' : 'Corrida criada');
+      await commitTemplates('run', list => upsert(list, { ...clean, id: r.id || uid(), title: r.title.trim(), km, pace, blocks: blocks.map(normalizeBlock), notes: r.notes.trim() }), id ? 'Corrida atualizada' : 'Corrida criada');
     },
   });
 }
 
-/* ---------- Alimentação ---------- */
+/* ---------- Alimentação: refeição planejada (editor em tela cheia) ---------- */
+export function mealSummaryHTML(foods, { big = true } = {}) {
+  if (!tacoReady()) return '<p class="muted sm">Carregando a TACO…</p>';
+  const withQty = foods.filter(x => x.g > 0);
+  if (!withQty.length) return `<span class="lbl">Resumo planejado</span><b class="big">— kcal</b><p class="muted sm">Adicione alimentos com quantidade para calcular pela TACO.</p>`;
+  const { totals, unknown } = nutrientTotals(foods);
+  const v = (k, d) => totals[k].any ? num(totals[k].value, d) : '—';
+  const partial = ['energia_kcal', 'carboidratos_g', 'proteina_g', 'lipidios_g'].some(k => totals[k].partial);
+  return `<span class="lbl">Resumo planejado</span><b class="${big ? 'big' : ''}">${v('energia_kcal', 0)} kcal</b>
+    <div class="macros"><div><span>Carboidratos</span><b>${v('carboidratos_g', 0)} g</b></div><div><span>Proteínas</span><b>${v('proteina_g', 0)} g</b></div><div><span>Gorduras</span><b>${v('lipidios_g', 0)} g</b></div></div>
+    ${partial ? `<p class="muted sm">Total parcial: há valores indisponíveis na TACO (traço, NA ou não analisado)${unknown ? ' ou alimentos sem quantidade' : ''}, que não foram tratados como zero.</p>` : ''}
+    <p class="muted xs">Fonte: TACO 4ª ed. (NEPA/UNICAMP, 2011), parte comestível.</p>`;
+}
 export function editMeal(id) {
   const src = templatesFor('meal').find(x => x.id === id);
   const m = src ? clone(src) : { id: '', name: '', time: '', desc: '', active: true, days: [...ALL_DAYS], foods: [] };
   const foods = m.foods;
-  const fRow = (fd, i) => `<div class="frow" data-i="${i}"><span class="frow-n">${esc(fd.name || fd.food)}</span><input data-k="g" inputmode="decimal" value="${fd.g ?? ''}" aria-label="Quantidade em gramas"><span class="muted sm">g</span><button type="button" class="icon-btn sm" data-rmf="${i}" aria-label="Remover alimento">${icon('close', 14)}</button></div>`;
+  const ui = { adding: false };
+  const fRow = (fd, i) => { const a = fd.food && findFood(fd.food); return `<div class="frow2" data-i="${i}"><div class="fn"><b>${esc(fd.name || (a && a.nome) || fd.food)}</b>${a ? `<span>${esc(a.categoria)}</span>` : ''}</div><label class="qty"><input data-k="g" inputmode="decimal" value="${fd.g ?? ''}" placeholder="–" aria-label="Quantidade em gramas"><span>g</span></label>${kebab(`data-fmenu="${i}"`, 'Opções do alimento')}</div>`; };
   const body = () => `
-    <div class="grid2">${field('Nome', inp('name', m.name, 'maxlength="100" required placeholder="ex.: Almoço"'))}${field('Horário', inp('time', m.time, 'type="time"'))}</div>
-    <div class="field"><span>Dias</span>${dayChips('days', m.days)}</div>
-    <p class="eyebrow">Alimentos (TACO, gramas da parte comestível)</p>
-    <div id="flist">${foods.map(fRow).join('') || '<p class="muted sm">Pesquise e adicione alimentos.</p>'}</div>
-    <div class="exsearch"><div class="search-in">${icon('search', 16)}<input type="search" placeholder="Buscar alimento na TACO" autocomplete="off" data-fq></div><div class="exs-res" data-fres></div></div>
-    <div id="mtot" class="tot muted sm"></div>
-    ${field('Observação', area('desc', m.desc, 'maxlength="1000" placeholder="Opcional"'))}
-    <label class="switch-row"><span>Refeição ativa</span><input type="checkbox" name="active" class="switch" ${m.active ? 'checked' : ''}></label>`;
+    ${edHead(m.name.trim() || (id ? 'Refeição' : 'Nova refeição'), `Dieta planejada <span>/</span> ${esc(daysLabel(m.days))}`)}
+    <section class="ecard">
+      <div class="grid2">${field('Nome', inp('name', m.name, 'maxlength="100" required placeholder="ex.: Almoço"'))}${field('Horário', inp('time', m.time, 'type="time"'))}</div>
+      <div class="field"><span>Recorrência</span>${dayChips('days', m.days)}</div>
+    </section>
+    <section class="ecard msum" id="msum">${mealSummaryHTML(foods)}</section>
+    <div class="sec-h"><h2>Alimentos</h2><span class="muted sm">gramas da parte comestível</span></div>
+    <section class="ecard flist">${foods.map(fRow).join('') || '<p class="muted sm">Nenhum alimento. Adicione do banco TACO.</p>'}</section>
+    ${ui.adding ? `<section class="ecard addex"><div class="exsearch"><div class="search-in">${icon('search', 16)}<input type="search" placeholder="Buscar alimento na TACO" autocomplete="off" data-fq></div><div class="exs-res" data-fres></div></div></section>` : ''}
+    <button type="button" class="btn addbtn lg" data-addfood>${icon('plus', 16, 2.2)} Adicionar alimento do banco</button>
+    <section class="ecard">${field('Observação', area('desc', m.desc, 'maxlength="1000" placeholder="Opcional"'))}
+      <label class="switch-row"><span>Refeição ativa</span><input type="checkbox" name="active" class="switch" ${m.active ? 'checked' : ''}></label></section>
+    <p class="muted sm ed-note">Editar o plano não registra consumo automaticamente.</p>`;
   const readBack = f => {
     m.name = f.name.value; m.time = f.time.value; m.desc = f.desc.value; m.active = f.active.checked; m.days = [...f.querySelectorAll('input[name=days]:checked')].map(x => +x.value);
-    $$('.frow', f).forEach(el => { const v = $('[data-k=g]', el).value.trim(); foods[+el.dataset.i].g = v === '' ? null : parseNum(v); });
+    $$('.frow2', f).forEach(el => { const v = $('[data-k=g]', el).value.trim(); foods[+el.dataset.i].g = v === '' ? null : parseNum(v); });
   };
-  const tot = f => { const el = $('#mtot', f); if (el && foods.length) el.innerHTML = totalsHTML(foods.filter(x => x.g > 0)); else if (el) el.innerHTML = ''; };
-  const rerender = f => { readBack(f); $('.sheet-b', f).innerHTML = body() + '<p class="form-err" role="alert"></p>'; wire(f); };
+  const rerender = f => { const b = $('.sheet-b', f), y = b.scrollTop; b.innerHTML = body() + '<p class="form-err" role="alert"></p>'; b.scrollTop = y; wire(f); };
   const wire = f => {
-    $$('[data-rmf]', f).forEach(b => b.onclick = () => { readBack(f); foods.splice(+b.dataset.rmf, 1); rerender(f); });
-    $$('.frow input', f).forEach(x => x.addEventListener('input', () => { readBack(f); tot(f); }));
+    f.name.addEventListener('input', () => { $('.ed-head h1', f).textContent = f.name.value.trim() || 'Nova refeição'; });
+    $$('input[name=days]', f).forEach(x => x.addEventListener('change', () => { readBack(f); const c = $('.ed-crumb', f); if (c) c.innerHTML = `Dieta planejada <span>/</span> ${esc(daysLabel(m.days))}`; }));
+    $$('.frow2 input', f).forEach(x => x.addEventListener('input', () => { readBack(f); $('#msum', f).innerHTML = mealSummaryHTML(foods); }));
+    $$('[data-fmenu]', f).forEach(b => b.onclick = () => {
+      readBack(f);
+      const i = +b.dataset.fmenu;
+      openMenu(b, [
+        ...(i > 0 ? [{ label: 'Mover para cima', fn: () => { [foods[i - 1], foods[i]] = [foods[i], foods[i - 1]]; rerender(f); } }] : []),
+        ...(i < foods.length - 1 ? [{ label: 'Mover para baixo', fn: () => { [foods[i + 1], foods[i]] = [foods[i], foods[i + 1]]; rerender(f); } }] : []),
+        { label: 'Remover alimento', danger: true, fn: () => { foods.splice(i, 1); rerender(f); } },
+      ]);
+    });
+    $('[data-addfood]', f).onclick = () => { readBack(f); ui.adding = !ui.adding; rerender(f); const q = $('[data-fq]', f); if (q) { q.focus(); q.scrollIntoView({ block: 'center' }); } };
     const q = $('[data-fq]', f), res = $('[data-fres]', f);
-    q.addEventListener('input', () => {
+    if (q) q.addEventListener('input', () => {
+      if (!tacoReady()) { res.innerHTML = '<p class="muted sm">Carregando a TACO…</p>'; return; }
       const hits = searchFoods(q.value);
       res.innerHTML = hits.map(a => `<button type="button" class="exr" data-fid="${a.id}"><b>${esc(a.nome)}</b><span>${esc(a.categoria)} · ${a.nutrientes_por_100g.energia_kcal ?? '–'} kcal/100 g</span></button>`).join('') || (q.value.trim() ? '<p class="muted sm">Nenhum alimento encontrado.</p>' : '');
-      $$('[data-fid]', res).forEach(b => b.onclick = () => { readBack(f); const a = findFood(b.dataset.fid); foods.push({ id: uid(), food: a.id, name: a.nome, g: null }); rerender(f); const ins = $$('.frow input', f).pop(); if (ins) ins.focus(); });
+      $$('[data-fid]', res).forEach(b => b.onclick = () => { readBack(f); const a = findFood(b.dataset.fid); foods.push({ id: uid(), food: a.id, name: a.nome, g: null }); ui.adding = false; rerender(f); const ins = $$('.frow2 input', f).pop(); if (ins) { ins.focus(); ins.scrollIntoView({ block: 'center' }); } });
     });
-    tot(f);
   };
   openSheet(id ? 'Editar refeição' : 'Nova refeição', body(), {
-    wide: true, secondary: delBtn(id),
-    onOpen: f => { bindDelete('meal', id, 'refeição'); loadTaco().then(() => wire(f)).catch(() => { $('[data-fres]', f).innerHTML = '<p class="form-err">Catálogo TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
+    screen: true, submitLabel: 'Salvar refeição', secondary: delIcon(id),
+    onOpen: f => { wire(f); bindDelete('meal', id, 'refeição'); loadTaco().then(() => { if (f.isConnected) { readBack(f); rerender(f); } }).catch(() => { const s = $('#msum', f); if (s) s.innerHTML = '<p class="form-err">Catálogo TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
     onSubmit: async f => {
       readBack(f);
       const name = m.name.trim();

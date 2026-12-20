@@ -1,26 +1,63 @@
 /* Alimentação — plano de refeições (TACO), histórico de aderência e banco alimentar. */
 import { state, templatesFor, sourceFor } from '../store.js';
 import { dayView, rangeStats, lastWeeks, lastMonths, isTracked, byTime, dayStats } from '../model.js';
-import { esc, today, addDays, weekStart, monthKey, monthStart, fmtShort, fmtMonth, fmtFull, range, num } from '../util.js';
-import { icon, card, stat, pageHead, empty, daysLabel, openSheet } from '../ui.js';
+import { esc, today, addDays, weekStart, monthKey, monthStart, fmtShort, fmtMonth, fmtFull, range, num, WD_SHORT, WD_LETTER, weekday } from '../util.js';
+import { icon, card, stat, pageHead, empty, daysLabel, openSheet, bar } from '../ui.js';
+import { openMealDetail } from '../forms.js';
 import { columns, hbars } from '../charts.js';
 import { on } from '../nav.js';
 import { editMeal } from '../editors.js';
 import { loadTaco, tacoReady, searchFoods, findFood, nutrientTotals, STATUS_LABEL, TACO_CITATION } from '../catalog.js';
 
-export const view = { tab: 'refeicoes', q: '' };
+export const view = { tab: 'refeicoes', q: '', date: null, plan: false };
 const TABS = [['refeicoes', 'Refeições'], ['historico', 'Aderência'], ['banco', 'Banco TACO']];
 const rr = () => dispatchEvent(new Event('pd:render'));
 const rate = r => r.meals.rate == null ? null : Math.round(r.meals.rate * 100);
 
+const MON = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const dayLabel = (d, t) => `${d === t ? 'Hoje' : d === addDays(t, -1) ? 'Ontem' : d === addDays(t, 1) ? 'Amanhã' : WD_SHORT[weekday(d)]}, ${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}.`;
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+
+function dayTotals(items) {
+  const foods = items.flatMap(i => i.foods || []);
+  if (!tacoReady()) return '<p class="muted sm">Carregando a TACO…</p>';
+  if (!foods.some(x => x.g > 0)) return `<div class="row sp"><div><span class="lbl">Total planejado</span><b class="big">— kcal</b></div><button class="btn soft sm" data-act="mplan">Plano</button></div><p class="muted sm">Sem alimentos com quantidade nas refeições deste dia.</p>`;
+  const { totals, unknown } = nutrientTotals(foods);
+  const v = (k, d) => totals[k].any ? num(totals[k].value, d) : '—';
+  const partial = ['energia_kcal', 'carboidratos_g', 'proteina_g', 'lipidios_g'].some(k => totals[k].partial);
+  return `<div class="row sp"><div><span class="lbl">Total planejado</span><b class="big">${v('energia_kcal', 0)} kcal</b></div><button class="btn soft sm" data-act="mplan">Plano</button></div>
+    <div class="macros"><div><span>Carboidratos</span><b>${v('carboidratos_g', 0)} g</b></div><div><span>Proteínas</span><b>${v('proteina_g', 0)} g</b></div><div><span>Gorduras</span><b>${v('lipidios_g', 0)} g</b></div></div>
+    ${partial ? `<p class="muted sm">Total parcial: há valores indisponíveis na TACO${unknown ? ' ou alimentos sem quantidade' : ''}, que não foram tratados como zero.</p>` : ''}`;
+}
+
 function meals() {
+  if (view.plan) return planList();
+  const t = today(), d = view.date || t;
+  if (!tacoReady()) loadTaco().then(rr).catch(() => {});
+  const ws = weekStart(d), week = range(ws, addDays(ws, 6));
+  const v = dayView(state, d);
+  const items = v.items.filter(i => i.kind === 'meal').sort(byTime);
+  const done = items.filter(i => v.done[i.id]).length;
+  const future = d > t, tracked = isTracked(state, d, t);
+  const status = i => v.done[i.id] ? '<span class="st ok">Feita</span>' : future ? '<span class="st">Planejada</span>' : !tracked ? '<span class="st">Sem registro</span>' : d === t ? '<span class="st">Pendente</span>' : '<span class="st">Não marcada</span>';
+  const tpl = new Set(templatesFor('meal').map(m => m.id));
+  return `<div class="daynav"><button class="icon-btn" data-act="mweek" data-d="-7" aria-label="Semana anterior">${icon('left', 20)}</button><b>${dayLabel(d, t)}</b><button class="icon-btn" data-act="mweek" data-d="7" aria-label="Próxima semana">${icon('right', 20)}</button></div>
+    <div class="wstrip">${week.map(x => `<button class="${x === d ? 'on' : ''}${x === t ? ' now' : ''}" data-act="mday" data-d="${x}" aria-label="${esc(fmtFull(x))}"><span>${WD_LETTER[weekday(x)]}</span><b>${+x.slice(8)}</b></button>`).join('')}</div>
+    <section class="card ecard msum">${dayTotals(items)}</section>
+    ${items.length ? `<section class="card ecard"><div class="row sp"><b>Aderência às refeições</b>${future ? '<span class="muted sm">dia futuro</span>' : `<b class="acc">${done} de ${items.length}</b>`}</div>${future ? '' : bar(done / items.length * 100)}<p class="muted sm">${future ? 'Marque as refeições no Hoje, no dia.' : 'Refeições marcadas como feitas'}</p></section>` : ''}
+    <div class="sec-h"><h2>Refeições planejadas</h2><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>
+    <section class="card ecard mlist">${items.map(i => `<button class="mrow" data-act="${tpl.has(i.id) ? 'meal' : 'mealday'}" data-id="${esc(i.id)}" data-d="${d}"><span class="mrow-b"><b>${esc(i.title)}</b><span>${[i.time, i.foods && i.foods.length ? plural(i.foods.length, 'alimento', 'alimentos') : 'sem alimentos'].filter(Boolean).map(esc).join(' / ')}</span></span>${status(i)}${icon('right', 18)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada para este dia.</p>'}</section>`;
+}
+
+function planList() {
   const list = [...templatesFor('meal')].sort(byTime);
   const src = sourceFor('meal');
   const ready = tacoReady();
   if (!ready && list.some(m => m.foods.length)) loadTaco().then(rr).catch(() => {});
   const kcal = m => { if (!ready || !m.foods.length) return ''; const { totals } = nutrientTotals(m.foods); const e = totals.energia_kcal; return e.any ? `${num(e.value, 0)}${e.partial ? '*' : ''} kcal` : ''; };
-  return card('Refeições planejadas', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Edições valem a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(m => `<button class="pi${m.active ? '' : ' off'}" data-act="meal" data-id="${esc(m.id)}"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>${esc(m.name)} <span class="muted">${esc(m.time)}</span></b><span>${[m.foods.length ? m.foods.length + ' alimento' + (m.foods.length > 1 ? 's' : '') : (m.desc || 'sem alimentos'), kcal(m), m.active ? daysLabel(m.days) : 'desativada'].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada.</p>'}</div>`,
-    { action: `<button class="btn soft sm" data-act="meal" data-id="">${icon('plus', 14)} Refeição</button>`, sub: 'Totais calculados pela TACO e pelas quantidades; * = total parcial' });
+  return `<div class="sec-h"><button class="tlink" data-act="mplan">${icon('left', 15, 2.2)} Dia</button><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>`
+    + card('Plano de refeições', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Edições valem a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(m => `<button class="pi${m.active ? '' : ' off'}" data-act="meal" data-id="${esc(m.id)}"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>${esc(m.name)} <span class="muted">${esc(m.time)}</span></b><span>${[m.foods.length ? plural(m.foods.length, 'alimento', 'alimentos') : (m.desc || 'sem alimentos'), kcal(m), m.active ? daysLabel(m.days) : 'desativada'].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada.</p>'}</div>`,
+    { sub: 'Todas as refeições recorrentes · * = total parcial' });
 }
 
 function adherence() {
@@ -81,6 +118,10 @@ export function render() {
 on({
   ftab: el => { view.tab = el.dataset.k; rr(); },
   meal: el => editMeal(el.dataset.id),
+  mealday: el => { const d = el.dataset.d; const it = dayView(state, d).items.find(i => i.id === el.dataset.id); if (it) openMealDetail(d, it, { editable: d <= today() }); },
+  mday: el => { view.date = el.dataset.d; rr(); },
+  mweek: el => { view.date = addDays(view.date || today(), +el.dataset.d); rr(); },
+  mplan: () => { view.plan = !view.plan; rr(); },
   food: el => openFood(el.dataset.id),
   foodq: el => { view.q = el.value; rr(); const i = document.getElementById('foodq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } },
 });

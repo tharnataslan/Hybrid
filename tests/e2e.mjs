@@ -161,6 +161,55 @@ const past = await p.evaluate(() => new Promise(r => { const q = indexedDB.open(
 assert.ok(past.items.some(i => i.title === 'Treino A'));
 log('editar ficha importada preserva o passado');
 
+// 12b. Editor de treino em tela cheia: tipo da série por toque, nova série, ⋮ remover, salvar
+await p.click('[data-act=ficha]:has-text("Treino A2")'); await settle();
+assert.ok(await p.locator('#sheet .sheet.screen').isVisible());
+assert.match(await p.locator('#sheet .ed-head').innerText(), /Treino A2\s*Musculação\s*\/\s*Planejamento importado/);
+const badges = () => p.$$eval('#sheet .exc:not(.mini) .sbadge', bs => bs.map(b => b.textContent.trim()));
+const b0 = await badges();
+await p.click('#sheet .exc:not(.mini) [data-addset]'); await settle();
+assert.equal((await badges()).length, b0.length + 1);
+await p.click('#sheet .exc:not(.mini) .sbadge >> nth=0'); await settle();
+await p.click('#sheet .exc:not(.mini) [data-setmenu] >> nth=-1'); await settle();
+await p.click('.menu button:has-text("Remover série")'); await settle();
+assert.equal((await badges()).length, b0.length);
+await p.fill('#sheet .exc:not(.mini) .sgrid[data-si="1"] [data-k=load]', '45');
+await shot('06-editor-treino');
+assert.equal(await p.evaluate(() => { const s = document.querySelector('#sheet .sheet-b'); return s.scrollWidth - s.clientWidth; }), 0);
+await p.click('#sheet .scr-f button[type=submit]'); await settle();
+await p.click('[data-act=ficha]:has-text("Treino A2")'); await settle();
+assert.equal(await p.inputValue('#sheet .exc:not(.mini) .sgrid[data-si="1"] [data-k=load]'), '45');
+await p.click('#sheet [data-cancel]'); await settle();
+log('editor de treino: séries por toque, menu ⋮ e salvar');
+
+// 12c. Editor de corrida: resumo esquemático, subtela de etapa, repetição com recuperação
+await goto('corridas');
+await p.click('[data-act=runplan]:has-text("Tiros de 400 m")'); await settle();
+assert.match(await p.locator('#rsum').innerText(), /6,4 km[\s\S]*6×/);
+assert.ok(await p.locator('#rsum .rbars i').count() >= 13);
+assert.match(await p.locator('#sheet .steps').innerText(), /Repetir 6×[\s\S]*400 m \/ 4:30\/km[\s\S]*Recuperação\s*200 m/);
+await p.click('#sheet [data-addrep]'); await settle();
+assert.equal(await p.locator('#sheet .scr-t').innerText(), 'Editar etapa');
+await p.fill('#sheet input[name=sdist]', '800');
+await p.fill('#sheet input[name=space]', '4:40');
+await p.fill('#sheet input[name=sreps]', '3'); await p.locator('#sheet input[name=sreps]').dispatchEvent('change'); await settle();
+await p.click('#sheet [data-rmode=time]'); await settle();
+await p.fill('#sheet input[name=srec]', '1:30');
+await shot('07-editor-etapa');
+await p.click('#sheet .scr-f button[type=submit]'); await settle();
+assert.equal(await p.locator('#sheet .scr-t').innerText(), 'Editar corrida');
+assert.match(await p.locator('#sheet .steps').innerText(), /Repetir 3×[\s\S]*800 m \/ 4:40\/km[\s\S]*Recuperação\s*1:30/);
+await p.click('#sheet [data-addstep]'); await settle();
+await p.click('#sheet .scr-h [data-close]'); await settle();
+assert.equal(await p.locator('#sheet .scr-t').innerText(), 'Editar corrida', 'voltar da etapa retorna ao editor');
+assert.equal(await p.locator('#sheet .steprow, #sheet .sgroup').count(), 4, 'etapa cancelada não é criada');
+await shot('08-editor-corrida');
+await p.click('#sheet .scr-f button[type=submit]'); await settle();
+await p.click('[data-act=runplan]:has-text("Tiros de 400 m")'); await settle();
+assert.match(await p.locator('#sheet .steps').innerText(), /Repetir 3×/);
+await p.click('#sheet [data-cancel]'); await settle();
+log('editor de corrida: etapas, repetições e recuperação');
+
 // 13. Alimentação: banco TACO
 await goto('alimentacao');
 await p.click('[data-act=ftab][data-k=banco]'); await p.waitForSelector('#foodq');
@@ -170,6 +219,23 @@ assert.match(await p.locator('#sheet').innerText(), /Fibra alimentar \(g\)\s*NA 
 await p.click('#sheet .sheet-h [data-close]'); await settle();
 await noOverflow('Alimentação');
 log('banco TACO com status de nutrientes preservados');
+
+// 13b. Alimentação: dia com total planejado, aderência e editor de refeição
+await p.click('[data-act=ftab][data-k=refeicoes]'); await settle();
+assert.match(await p.locator('#main').innerText(), /Hoje, 15 dez\.[\s\S]*Total planejado[\s\S]*kcal[\s\S]*Aderência às refeições\s*0 de 1[\s\S]*Almoço[\s\S]*Pendente/);
+await shot('09-alimentacao');
+await p.click('.mrow:has-text("Almoço")'); await p.waitForSelector('#sheet .frow2'); await settle();
+const kcal0 = await p.locator('#msum .big').innerText();
+await p.fill('#sheet .frow2 [data-k=g] >> nth=0', '300'); await settle();
+assert.notEqual(await p.locator('#msum .big').innerText(), kcal0, 'resumo recalcula ao mudar a quantidade');
+assert.match(await p.locator('#sheet').innerText(), /Editar o plano não registra consumo automaticamente/);
+await shot('10-editor-refeicao');
+await p.click('#sheet .scr-f button[type=submit]'); await settle();
+assert.ok(!await p.evaluate(() => { const v = document.querySelector('#main'); return /Feita/.test(v.innerText); }), 'editar o plano não marca a refeição como feita');
+await p.click('[data-act=mday][data-d="2026-12-14"]'); await settle();
+assert.match(await p.locator('#main').innerText(), /Ontem, 14 dez\.[\s\S]*332 kcal[\s\S]*1 de 1[\s\S]*Feita/);
+await noOverflow('Alimentação · dia');
+log('alimentação: total planejado, aderência e editor de refeição');
 
 // 14. Perfil e medidas
 await goto('perfil');

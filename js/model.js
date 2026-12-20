@@ -44,7 +44,7 @@ export function normalizeSet(x = {}) {
 export function normalizeExercise(e = {}) {
   return { id: str(e.id, 96) || uid(), ex: str(e.ex, 96) || null, name: str(e.name, 100) || 'Exercício', muscle: str(e.muscle, 60), sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 40).map(normalizeSet) };
 }
-export const BLOCK_TYPES = { aquecimento: 'Aquecimento', trabalho: 'Trabalho', recuperacao: 'Recuperação', desaquecimento: 'Desaquecimento', livre: 'Livre' };
+export const BLOCK_TYPES = { aquecimento: 'Aquecimento', trabalho: 'Corrida', recuperacao: 'Recuperação', desaquecimento: 'Desaquecimento', livre: 'Livre' };
 const intOrNull = (x, min, max) => { const n = numOrNull(x, min, max); return n == null ? null : Math.round(n); };
 export function normalizeBlock(b = {}) {
   const rec = b.rec && (b.rec.distM || b.rec.durSec) ? { distM: intOrNull(b.rec.distM, 1, 1e6), durSec: intOrNull(b.rec.durSec, 1, 86400) } : null;
