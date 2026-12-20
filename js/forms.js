@@ -172,7 +172,7 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
 }
 
 /* ---------- refeição ---------- */
-export function openMealDetail(date, it, { editable = true } = {}) {
+export function openMealDetail(date, it, { editable = true, showPlanLink = true } = {}) {
   const v = dayView(state, date);
   const done = !!v.done[it.id];
   const note = (v.notes || {})[it.id] || '';
@@ -181,11 +181,12 @@ export function openMealDetail(date, it, { editable = true } = {}) {
     ${foods.length ? `<div class="foods">${foods.map(f => `<div class="food-r"><span>${esc(f.name || f.food)}</span><b>${num(f.g, 1)} g</b></div>`).join('')}</div><div id="meal-tot" class="tot muted sm">Calculando…</div>` : it.desc ? `<p>${esc(it.desc)}</p>` : '<p class="muted sm">Sem alimentos descritos.</p>'}
     ${foods.length && it.desc ? `<p class="muted sm">${esc(it.desc)}</p>` : ''}
     ${field('Observação (opcional)', area('note', note, `maxlength="400" placeholder="ex.: troquei o arroz por batata" ${editable ? '' : 'disabled'}`))}
-    <button type="button" class="linkbtn" id="edit-meal-plan">${icon('edit', 13)} Editar o plano alimentar</button>`;
+    ${showPlanLink ? `<button type="button" class="linkbtn" id="edit-meal-plan">${icon('edit', 13)} Editar o plano alimentar</button>` : ''}`;
   openSheet(esc(it.title), html, {
     submitLabel: done ? 'Salvar' : 'Salvar e concluir',
     onOpen: () => {
-      $('#edit-meal-plan').onclick = () => { closeSheet(true); go('alimentacao'); };
+      const link = $('#edit-meal-plan');
+      if (link) link.onclick = () => { closeSheet(true); go('alimentacao'); };
       if (foods.length) loadTaco().then(() => { const el = $('#meal-tot'); if (el) el.innerHTML = totalsHTML(foods); }).catch(() => { const el = $('#meal-tot'); if (el) el.textContent = 'Valores nutricionais indisponíveis offline.'; });
     },
     onSubmit: editable ? async (f, fd) => {

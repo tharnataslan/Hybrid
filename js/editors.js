@@ -10,6 +10,16 @@ import { loadTaco, tacoReady, searchFoods, findFood, muscleGroupOf, loadExercise
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const daysFrom = fd => fd.getAll('days').map(Number);
+/* A comparação começa depois de ler o formulário inicial, incluindo valores
+   vazios e dias na ordem exibida. NaN (entrada inválida) não equivale a null. */
+export function trackDraft(read, value) {
+  const snapshot = f => {
+    read(f);
+    return JSON.stringify(value(), (_, v) => Number.isNaN(v) ? '__invalid_number__' : v);
+  };
+  let initial;
+  return { start: f => { initial = snapshot(f); }, changed: f => initial !== snapshot(f) };
+}
 const upsert = (arr, item) => { const i = arr.findIndex(x => x.id === item.id); if (i >= 0) arr[i] = item; else arr.push(item); };
 async function commitTemplates(mod, mutate, msg) {
   const items = templatesFor(mod);
@@ -110,8 +120,10 @@ export function editStrength(id) {
     const es = $('.exsearch', f);
     if (es) wireExSearch(es, e => { readBack(f); exs.push({ id: uid(), ex: e.id, name: e.name, muscle: e.muscle || '', sets: [{ id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }] }); ui.open = exs.length - 1; ui.adding = false; rerender(f); const c = $('.exc:not(.mini)', f); if (c) c.scrollIntoView({ block: 'start' }); });
   };
+  const draft = trackDraft(readBack, () => s);
   openSheet(id ? 'Editar treino' : 'Novo treino', body(), {
-    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), onOpen: f => { wire(f); bindDelete('strength', id, 'treino'); },
+    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), isDirty: draft.changed,
+    onOpen: f => { draft.start(f); wire(f); bindDelete('strength', id, 'treino'); },
     onSubmit: async f => {
       readBack(f);
       const name = s.name.trim();
@@ -152,18 +164,45 @@ const distTxt = m => m >= 1000 ? `${num(m / 1000, 2)} km` : `${m} m`;
 const measureTxt = (d, t) => [d ? distTxt(d) : '', t ? fmtDuration(t) : ''].filter(Boolean).join(' + ');
 const stepSub = b => [measureTxt(b.distM, b.durSec), b.paceSec ? `${fmtPace(b.paceSec)}/km` : '', b.note].filter(Boolean).map(esc).join(' <span>/</span> ');
 /* Sequência esquemática (não é escala de tempo): aquecimento/desaquecimento largos, tiros altos, recuperações baixas. */
-function runBars(blocks) {
-  const seq = [];
+export function runSequence(blocks) {
+  const first = [], last = [];
+  let total = 0;
   for (const b of blocks) {
-    const n = Math.min(b.reps, 12);
-    for (let k = 0; k < n; k++) { seq.push(b.type); if (b.rec && k < n - 1) seq.push('rec'); }
+    const count = b.reps + (b.rec ? b.reps - 1 : 0);
+    const at = i => b.rec && i % 2 ? 'rec' : b.type;
+    for (let i = 0; i < count && first.length < 24; i++) first.push(at(i));
+    for (let i = Math.max(0, count - 12); i < count; i++) last.push(at(i));
+    if (last.length > 12) last.splice(0, last.length - 12);
+    total += count;
   }
-  return seq.length ? `<div class="rbars" aria-hidden="true">${seq.slice(0, 48).map(t => `<i class="b-${t}"></i>`).join('')}</div>` : '';
+  return { total, seq: total > 24 ? [...first.slice(0, 12), null, ...last] : first };
 }
-function plannedDistM(r, blocks) {
-  if (r.km != null) return { m: Math.round(r.km * 1000), from: '' };
-  if (!blocks.length || !blocks.every(b => b.distM && (!b.rec || b.rec.distM || !b.rec.durSec) && !(b.durSec && !b.distM))) return null;
-  return { m: blocks.reduce((s, b) => s + b.distM * b.reps + (b.rec && b.rec.distM ? b.rec.distM * (b.reps - 1) : 0), 0), from: 'pela soma das etapas' };
+function runBars(blocks) {
+  const { seq, total } = runSequence(blocks);
+  if (!total) return '<p class="muted sm">Sem etapas: vale a distância e o ritmo gerais.</p>';
+  return `<div class="rbars" aria-hidden="true">${seq.map(t => t === null ? '<span class="rbars-gap">…</span>' : `<i class="b-${t}"></i>`).join('')}</div>
+    <p class="muted sm">${total > 24 ? `Sequência esquemática compactada: 24 de ${total} etapas (início e fim). Consulte a lista completa abaixo.` : 'Sequência esquemática das etapas'}</p>`;
+}
+export function blockDistanceM(blocks) {
+  if (!blocks.length || !blocks.every(b => b.distM > 0 && (b.reps === 1 || !b.rec || b.rec.distM > 0))) return null;
+  return blocks.reduce((s, b) => s + b.distM * b.reps + (b.rec && b.rec.distM ? b.rec.distM * (b.reps - 1) : 0), 0);
+}
+export function plannedDistM(r, blocks) {
+  const sum = blockDistanceM(blocks);
+  const manual = r.km != null ? Math.round(r.km * 1000) : null;
+  if (manual == null && sum == null) return null;
+  return { m: manual ?? sum, from: manual == null ? 'pela soma das etapas' : '', mismatch: manual != null && sum != null && manual !== sum, sum };
+}
+export function recoveryMode(rec) {
+  return rec && rec.distM && rec.durSec ? 'both' : rec && rec.distM ? 'dist' : rec && rec.durSec ? 'time' : 'none';
+}
+export function parseRecovery(d, reps) {
+  if (reps <= 1 || d.rmode === 'none') return null;
+  const distM = d.rmode !== 'time' ? parseNum(d.recDist) : null;
+  const durSec = d.rmode !== 'dist' ? parseDuration(d.recDur) : null;
+  if (d.rmode !== 'time' && (!(distM > 0) || !Number.isInteger(distM) || distM > 1e6)) return 'Recuperação: informe os metros (número inteiro até 1.000.000).';
+  if (d.rmode !== 'dist' && (!(durSec > 0) || durSec > 86400)) return 'Recuperação: informe o tempo em mm:ss (até 24 horas).';
+  return { distM, durSec };
 }
 export function editRun(id) {
   const src = templatesFor('run').find(x => x.id === id);
@@ -175,7 +214,8 @@ export function editRun(id) {
   const summary = () => {
     const d = plannedDistM(r, blocks), reps = Math.max(0, ...blocks.map(b => b.reps));
     return `<div class="rsum-t"><div><span class="lbl">Distância prevista</span><b class="big">${d ? distTxt(d.m).replace('.', ',') : '—'}</b>${d && d.from ? `<small class="muted">${d.from}</small>` : ''}</div>${reps > 1 ? `<div class="r"><span class="lbl">Repetições</span><b class="big">${reps}×</b></div>` : ''}</div>
-      ${runBars(blocks)}<p class="muted sm">${blocks.length ? 'Sequência esquemática das etapas' : 'Sem etapas: vale a distância e o ritmo gerais.'}</p>`;
+      ${d && d.mismatch ? `<p class="muted sm" role="status"><b>Atenção:</b> o total informado difere da soma das etapas (${distTxt(d.sum)}).${d.sum <= 400000 ? ' <button type="button" class="tlink" data-use-block-distance>Usar soma das etapas</button>' : ''}</p>` : ''}
+      ${runBars(blocks)}`;
   };
   const stepBtn = (b, i, rec) => `<button type="button" class="step" data-step="${i}"${rec ? ' data-rec' : ''}><i class="dot b-${rec ? 'rec' : b.type}"></i><span><b>${rec ? 'Recuperação' : BLOCK_TYPES[b.type]}</b><small>${rec ? esc(measureTxt(b.rec.distM, b.rec.durSec)) : stepSub(b) || 'sem medida'}</small></span></button>`;
   const ctrl = i => ui.reorder
@@ -216,16 +256,18 @@ export function editRun(id) {
     </section>
     <section class="ecard">
       ${field('Repetições', inp('sreps', d.reps, 'inputmode="numeric"'), 'Mais de 1 forma um bloco intervalado.')}
-      ${+d.reps > 1 ? `<div class="field"><span>Recuperação entre repetições</span>${seg('rmode', d.rmode, [['none', 'Nenhuma'], ['dist', 'Distância'], ['time', 'Tempo']])}</div>
-      ${d.rmode === 'dist' ? field('Recuperação (m)', inp('srec', d.rec, 'inputmode="numeric" placeholder="ex.: 200"')) : d.rmode === 'time' ? field('Recuperação (mm:ss)', inp('srec', d.rec, 'inputmode="numeric" placeholder="ex.: 1:30"')) : ''}` : ''}
+      ${+d.reps > 1 ? `<div class="field"><span>Recuperação entre repetições</span>${seg('rmode', d.rmode, [['none', 'Nenhuma'], ['dist', 'Distância'], ['time', 'Tempo'], ['both', 'Ambos']])}</div>
+      ${d.rmode === 'dist' || d.rmode === 'both' ? field('Recuperação (m)', inp('srecDist', d.recDist, 'inputmode="numeric" placeholder="ex.: 200"')) : ''}
+      ${d.rmode === 'time' || d.rmode === 'both' ? field('Recuperação (mm:ss)', inp('srecDur', d.recDur, 'inputmode="numeric" placeholder="ex.: 1:30"')) : ''}` : ''}
     </section>
     <section class="ecard">${field('Observação', area('snote', d.note, 'maxlength="1000" placeholder="Opcional"'))}</section>`;
   };
   const readStep = f => {
     const d = ui.step.d, g = n => f.elements[n] ? f.elements[n].value : null;
     d.type = g('stype') ?? d.type; d.reps = g('sreps') ?? d.reps; d.pace = g('space') ?? d.pace; d.note = g('snote') ?? d.note;
-    if (g('sdist') != null) d.dist = g('sdist'); if (g('sdur') != null) d.dur = g('sdur'); if (g('srec') != null) d[d.rmode === 'dist' ? 'recDist' : 'recDur'] = g('srec');
-    d.rec = d.rmode === 'dist' ? d.recDist : d.recDur;
+    if (g('sdist') != null) d.dist = g('sdist'); if (g('sdur') != null) d.dur = g('sdur');
+    if (g('srecDist') != null) d.recDist = g('srecDist');
+    if (g('srecDur') != null) d.recDur = g('srecDur');
   };
   const readBack = f => {
     if (ui.step) return readStep(f);
@@ -241,12 +283,15 @@ export function editRun(id) {
     ui.step = { i, isNew: !!fresh, d: {
       type: b.type, reps: String(b.reps), both: !!(b.distM && b.durSec), dmode: b.distM && b.durSec ? 'both' : b.durSec ? 'time' : 'dist',
       dist: b.distM ? String(b.distM) : '', dur: b.durSec ? fmtDuration(b.durSec) : '', pace: b.paceSec ? fmtPace(b.paceSec) : '', note: b.note || '',
-      rmode: b.rec ? (b.rec.distM ? 'dist' : 'time') : (b.reps > 1 ? 'none' : 'none'), recDist: b.rec && b.rec.distM ? String(b.rec.distM) : '', recDur: b.rec && b.rec.durSec ? fmtDuration(b.rec.durSec) : '',
+      rmode: recoveryMode(b.rec), recDist: b.rec && b.rec.distM ? String(b.rec.distM) : '', recDur: b.rec && b.rec.durSec ? fmtDuration(b.rec.durSec) : '',
     } };
-    ui.step.d.rec = ui.step.d.rmode === 'dist' ? ui.step.d.recDist : ui.step.d.recDur;
-    f._back = () => closeStep(f);
     setScreen(f, { title: 'Editar etapa', submitLabel: 'Salvar etapa', action: false });
     draw(f, stepBody());
+    const draft = trackDraft(readStep, () => ui.step.d);
+    draft.start(f);
+    f._back = () => {
+      if (!draft.changed(f) || window.confirm('Descartar as alterações desta etapa?')) closeStep(f);
+    };
     $('.sheet-b', f).scrollTop = 0;
   };
   const closeStep = f => { ui.step = null; f._back = null; setScreen(f, { title: id ? 'Editar corrida' : 'Nova corrida', submitLabel: 'Salvar treino', action: true }); draw(f, listBody()); f.dist.value = r._dist ?? ''; f.pace.value = r._pace ?? ''; };
@@ -258,12 +303,8 @@ export function editRun(id) {
     if (d.dmode !== 'time' && (!(distM > 0) || !Number.isInteger(distM))) return 'Informe a distância em metros (número inteiro).';
     if (d.dmode !== 'dist' && (Number.isNaN(durSec) || !(durSec > 0))) return 'Informe o tempo em mm:ss (ex.: 3:00).';
     if (Number.isNaN(paceSec)) return 'Ritmo inválido. Use mm:ss (ex.: 4:30).';
-    let rec = null;
-    if (reps > 1 && d.rmode !== 'none') {
-      const v = d.rmode === 'dist' ? parseNum(d.rec) : parseDuration(d.rec);
-      if (Number.isNaN(v) || !(v > 0) || (d.rmode === 'dist' && !Number.isInteger(v))) return d.rmode === 'dist' ? 'Recuperação: informe os metros (número inteiro).' : 'Recuperação: informe o tempo em mm:ss.';
-      rec = d.rmode === 'dist' ? { distM: v, durSec: null } : { distM: null, durSec: v };
-    }
+    const rec = parseRecovery(d, reps);
+    if (typeof rec === 'string') return rec;
     const old = ui.step.isNew ? {} : blocks[ui.step.i];
     const nb = normalizeBlock({ id: old.id || uid(), type: d.type, reps, distM, durSec, paceSec, rec, note: d.note.trim() });
     if (ui.step.isNew) blocks.push(nb); else blocks[ui.step.i] = nb;
@@ -275,12 +316,19 @@ export function editRun(id) {
     if (ui.step) {
       const d = ui.step.d;
       $$('[data-dmode]', f).forEach(b => b.onclick = () => { readStep(f); d.dmode = b.dataset.dmode; rerender(f); });
-      $$('[data-rmode]', f).forEach(b => b.onclick = () => { readStep(f); d.rmode = b.dataset.rmode; d.rec = d.rmode === 'dist' ? d.recDist : d.recDur; rerender(f); });
+      $$('[data-rmode]', f).forEach(b => b.onclick = () => { readStep(f); d.rmode = b.dataset.rmode; rerender(f); });
       f.stype.addEventListener('change', () => { $('.ed-head h1', f).textContent = BLOCK_TYPES[f.stype.value]; });
       f.sreps.addEventListener('change', () => { readStep(f); if (+d.reps > 1 && !d.rmode) d.rmode = 'none'; rerender(f); });
       return;
     }
     const upd = () => { readBack(f); $('#rsum', f).innerHTML = summary(); $('.ed-head h1', f).textContent = headTitle(); };
+    $('#rsum', f).onclick = e => {
+      if (!e.target.closest('[data-use-block-distance]')) return;
+      const sum = blockDistanceM(blocks);
+      if (sum == null || sum > 400000) return;
+      f.dist.value = String(f.unit.value === 'm' ? sum : sum / 1000).replace('.', ',');
+      upd();
+    };
     ['dist', 'unit', 'title', 'type'].forEach(n => f[n].addEventListener(n === 'unit' || n === 'type' ? 'change' : 'input', upd));
     $('[data-notes]', f).onclick = () => { readBack(f); ui.notes = !ui.notes; rerender(f); if (ui.notes) f.notes.focus(); };
     const rd = $('[data-reorder]', f); if (rd) rd.onclick = () => { readBack(f); ui.reorder = !ui.reorder; rerender(f); };
@@ -300,8 +348,10 @@ export function editRun(id) {
     const as = $('[data-addstep]', f); if (as) as.onclick = () => openStep(f, -1, { type: blocks.length ? 'trabalho' : 'aquecimento', reps: 1, distM: null, durSec: null, paceSec: null, rec: null, note: '' });
     const ar = $('[data-addrep]', f); if (ar) ar.onclick = () => openStep(f, -1, { type: 'trabalho', reps: 4, distM: null, durSec: null, paceSec: null, rec: null, note: '' });
   };
+  const draft = trackDraft(readBack, () => r);
   openSheet(id ? 'Editar corrida' : 'Nova corrida', listBody(), {
-    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), onOpen: f => { wire(f); bindDelete('run', id, 'corrida'); },
+    screen: true, submitLabel: 'Salvar treino', secondary: delIcon(id), isDirty: draft.changed,
+    onOpen: f => { draft.start(f); wire(f); bindDelete('run', id, 'corrida'); },
     onSubmit: async f => {
       if (ui.step) return saveStep(f);
       readBack(f);
@@ -377,9 +427,10 @@ export function editMeal(id) {
       $$('[data-fid]', res).forEach(b => b.onclick = () => { readBack(f); const a = findFood(b.dataset.fid); foods.push({ id: uid(), food: a.id, name: a.nome, g: null }); ui.adding = false; rerender(f); const ins = $$('.frow2 input', f).pop(); if (ins) { ins.focus(); ins.scrollIntoView({ block: 'center' }); } });
     });
   };
+  const draft = trackDraft(readBack, () => m);
   openSheet(id ? 'Editar refeição' : 'Nova refeição', body(), {
-    screen: true, submitLabel: 'Salvar refeição', secondary: delIcon(id),
-    onOpen: f => { wire(f); bindDelete('meal', id, 'refeição'); loadTaco().then(() => { if (f.isConnected) { readBack(f); rerender(f); } }).catch(() => { const s = $('#msum', f); if (s) s.innerHTML = '<p class="form-err">Catálogo TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
+    screen: true, submitLabel: 'Salvar refeição', secondary: delIcon(id), isDirty: draft.changed,
+    onOpen: f => { draft.start(f); wire(f); bindDelete('meal', id, 'refeição'); loadTaco().then(() => { if (f.isConnected) { readBack(f); rerender(f); } }).catch(() => { const s = $('#msum', f); if (s) s.innerHTML = '<p class="form-err">Catálogo TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
     onSubmit: async f => {
       readBack(f);
       const name = m.name.trim();

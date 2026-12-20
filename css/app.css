@@ -537,10 +537,11 @@ span.set-i { display: grid; place-items: center; }
 .rsum-t { display: flex; justify-content: space-between; gap: 12px; }
 .rsum-t .r { text-align: right; }
 .rsum-t small { display: block; font-size: 12.5px; }
-.rbars { display: flex; align-items: flex-end; gap: 5px; height: 100px; margin: 14px 0 10px; }
-.rbars i { flex: 1.1; min-width: 4px; height: 100%; border-radius: 6px; background: var(--accent-ink); }
+.rbars { display: flex; align-items: flex-end; gap: clamp(1px, 1vw, 5px); height: 100px; margin: 14px 0 10px; }
+.rbars i { flex: 1.1; min-width: 0; height: 100%; border-radius: 6px; background: var(--accent-ink); }
 .rbars i.b-aquecimento, .rbars i.b-desaquecimento { flex: 3; height: 62%; background: var(--accent-mid); }
 .rbars i.b-livre { flex: 2.2; height: 62%; background: #b9d4c2; }
+.rbars-gap { flex: 0 0 auto; align-self: center; color: var(--muted); }
 .rbars i.b-rec, .rbars i.b-recuperacao { flex: .65; height: 38%; background: #cfd4db; }
 .nrow textarea { margin-top: 10px; }
 .nrow .clamp { margin-top: 6px; }
@@ -561,6 +562,7 @@ span.set-i { display: grid; place-items: center; }
 .addrow { gap: 12px; }
 .seg2 { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .seg2 button { border: 0; border-radius: 12px; padding: 12px 6px; background: var(--field); color: var(--muted); font-weight: 650; font-size: 15px; }
+.seg2:has([data-rmode="both"]) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seg2 button.on { background: var(--accent-soft); color: var(--accent-ink); }
 /* alimentação */
 .macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }

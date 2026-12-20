@@ -30,6 +30,8 @@ function dayTotals(items) {
     ${partial ? `<p class="muted sm">Total parcial: há valores indisponíveis na TACO${unknown ? ' ou alimentos sem quantidade' : ''}, que não foram tratados como zero.</p>` : ''}`;
 }
 
+export const mealAction = (date, currentDate, inTemplate) => date >= currentDate && inTemplate ? 'meal' : 'mealday';
+
 function meals() {
   if (view.plan) return planList();
   const t = today(), d = view.date || t;
@@ -46,7 +48,7 @@ function meals() {
     <section class="card ecard msum">${dayTotals(items)}</section>
     ${items.length ? `<section class="card ecard"><div class="row sp"><b>Aderência às refeições</b>${future ? '<span class="muted sm">dia futuro</span>' : `<b class="acc">${done} de ${items.length}</b>`}</div>${future ? '' : bar(done / items.length * 100)}<p class="muted sm">${future ? 'Marque as refeições no Hoje, no dia.' : 'Refeições marcadas como feitas'}</p></section>` : ''}
     <div class="sec-h"><h2>Refeições planejadas</h2><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>
-    <section class="card ecard mlist">${items.map(i => `<button class="mrow" data-act="${tpl.has(i.id) ? 'meal' : 'mealday'}" data-id="${esc(i.id)}" data-d="${d}"><span class="mrow-b"><b>${esc(i.title)}</b><span>${[i.time, i.foods && i.foods.length ? plural(i.foods.length, 'alimento', 'alimentos') : 'sem alimentos'].filter(Boolean).map(esc).join(' / ')}</span></span>${status(i)}${icon('right', 18)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada para este dia.</p>'}</section>`;
+    <section class="card ecard mlist">${items.map(i => `<button class="mrow" data-act="${mealAction(d, t, tpl.has(i.id))}" data-id="${esc(i.id)}" data-d="${d}"><span class="mrow-b"><b>${esc(i.title)}</b><span>${[i.time, i.foods && i.foods.length ? plural(i.foods.length, 'alimento', 'alimentos') : 'sem alimentos'].filter(Boolean).map(esc).join(' / ')}</span></span>${status(i)}${icon('right', 18)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada para este dia.</p>'}</section>`;
 }
 
 function planList() {
@@ -118,7 +120,7 @@ export function render() {
 on({
   ftab: el => { view.tab = el.dataset.k; rr(); },
   meal: el => editMeal(el.dataset.id),
-  mealday: el => { const d = el.dataset.d; const it = dayView(state, d).items.find(i => i.id === el.dataset.id); if (it) openMealDetail(d, it, { editable: d <= today() }); },
+  mealday: el => { const d = el.dataset.d; const it = dayView(state, d).items.find(i => i.id === el.dataset.id); if (it) openMealDetail(d, it, { editable: d === today(), showPlanLink: d >= today() }); },
   mday: el => { view.date = el.dataset.d; rr(); },
   mweek: el => { view.date = addDays(view.date || today(), +el.dataset.d); rr(); },
   mplan: () => { view.plan = !view.plan; rr(); },

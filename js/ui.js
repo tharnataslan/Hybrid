@@ -57,7 +57,7 @@ export const daysLabel = days => days.length === 7 ? 'Todos os dias' : !days.len
    screen: editor em tela cheia (voltar, título, rodapé fixo Cancelar/Salvar), usado nas áreas
    de planejamento. Em telas largas vira um painel centralizado. */
 let sheetClose = null;
-export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false, screen = false } = {}) {
+export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false, screen = false, isDirty } = {}) {
   closeSheet(true);
   closeMenu();
   const tt = $('#toast'); if (tt) tt.classList.remove('on');
@@ -86,12 +86,13 @@ export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar
     } catch (x) { setErr(x.message || String(x)); }
     finally { busy = false; }
   });
-  // Um editor pode definir form._back para que Voltar/Cancelar retornem a uma tela anterior.
-  form.addEventListener('click', e => {
-    const c = e.target.closest('[data-close]');
-    if (c && form._back && form.contains(c)) { e.preventDefault(); e.stopPropagation(); form._back(); }
-  }, true);
-  $$('[data-close]', root).forEach(b => b.addEventListener('click', () => closeSheet()));
+  // Só o fechamento pelo usuário consulta o rascunho; salvar não dispara a confirmação.
+  $$('[data-close]', root).forEach(b => b.addEventListener('click', () => {
+    if (isDirty && busy) return;
+    if (form._back) { form._back(); return; }
+    if (isDirty && isDirty(form) && !window.confirm('Descartar alterações não salvas?')) return;
+    closeSheet();
+  }));
   sheetClose = () => {};
   if (onOpen) onOpen(form);
   return form;
