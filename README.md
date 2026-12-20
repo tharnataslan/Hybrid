@@ -6,7 +6,7 @@ Aplicativo web instalável (PWA), pensado para o iPhone, sem etapa de build e se
 Funciona offline e guarda os dados no próprio aparelho (IndexedDB). A sincronização com a nuvem (Supabase) é **opcional**.
 
 ## Filosofia
-**Planejamento completo. Execução simples. Análise objetiva.** O planejamento mensal é preparado no Claude, importado por arquivo JSON e executado como um checklist diário. Sem IA no app, sem recomendações automáticas, sem GPS e sem integrações.
+**Planejamento completo. Execução simples. Análise objetiva.** O planejamento mensal é preparado no Claude, importado por arquivo JSON e executado como um checklist diário. Sem IA no app, sem recomendações automáticas, sem GPS e sem integrações automáticas (a única integração é o envio manual e opcional de corridas para Garmin).
 
 ## Áreas (seis destinos)
 
@@ -26,6 +26,9 @@ Contrato oficial em `docs/HYBRID_PROTOCOLO_IMPORTACAO_V1.md`, esquema em `data/i
 - Datas passadas e o dia de hoje já iniciado são preservados; dias ajustados manualmente aparecem como conflito e são mantidos. Limite aplicado: 31 dias por arquivo.
 - `plano_id + revisao`: mesmo conteúdo não duplica; mesma revisão com conteúdo diferente é conflito; revisão antiga é recusada.
 - Editar uma ficha/refeição/corrida importada cria uma nova camada a partir de hoje (ou amanhã), sem reescrever o passado.
+
+## Enviar corridas para Garmin (opcional)
+Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das corridas planejadas de um período e envio, após confirmação, ao Intervals.icu (que repassa ao Garmin Connect e ao relógio). Desligada por padrão; a chave fica só no servidor (função na Vercel) e apenas o proprietário autenticado pode enviar. Configuração, uso, desativação e limitações em `docs/GARMIN.md`.
 
 ## Como funciona o armazenamento
 
@@ -78,6 +81,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 ## Testes
 - `npm test` — regras de negócio e importador (catálogos, esquema, erros específicos, calendário híbrido, exceções, revisões, preservação do passado, módulos ausentes, grade semanal, evolução só com dados informados).
 - `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: primeira abertura com importação, ordem das seções, conclusão em um toque com desfazer, conclusão rápida sem dados fictícios, registro detalhado sem duplicar, hidratação, grade semanal, reimportação idêntica, persistência, corrida com blocos, biblioteca, edição de ficha importada, TACO, medidas e navegação.
+- `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
 
 ## Limitações conhecidas
@@ -85,5 +89,5 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - Conflito na sincronização é resolvido por registro: se o mesmo dia for marcado em dois aparelhos offline, prevalece o último a sincronizar.
 - Sem sincronização, apagar os dados do site no Safari ou desinstalar o app remove o histórico — exporte backups periodicamente.
 - Dias personalizados no futuro guardam a versão completa do dia; uma mudança posterior na rotina padrão não é aplicada a eles (use *Restaurar padrão*).
-- Sem notificações, sem contagem diária de alimentos e sem integrações, conforme o escopo.
+- Sem notificações, sem contagem diária de alimentos e sem integrações automáticas, conforme o escopo (envio para Garmin: só manual, opcional, ver `docs/GARMIN.md`).
 - Exercícios de tempo (pranchas): o protocolo v1 não prevê duração; a sessão não registra segundos como repetições (anote na observação). Extensão pendente de aprovação.

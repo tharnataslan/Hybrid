@@ -1,0 +1,102 @@
+{
+ "gerado_por": "hybrid-coach/scripts/exportar_garmin.py (HYBRID_COACH_V2_GARMIN), today=2026-12-20",
+ "avisos": [
+  "corrida.strides.fim: sem ritmo de etapa explícito; exportada sem alvo de ritmo. Não foi inferido pelo ritmo geral.",
+  "corrida.strides.solo: recuperação interna ignorada com repetição única conforme protocolo Hybrid.",
+  "corrida.strides.solo: sem ritmo de etapa explícito; exportada sem alvo de ritmo. Não foi inferido pelo ritmo geral.",
+  "corrida.tiros.km.recuperacao: sem ritmo de etapa explícito; exportada sem alvo de ritmo. Não foi inferido pelo ritmo geral.",
+  "corrida.tiros.run.recuperacao: sem ritmo de etapa explícito; exportada sem alvo de ritmo. Não foi inferido pelo ritmo geral."
+ ],
+ "treinos": [
+  {
+   "id": "plano-2027-01-03-1-170f0380d794cb6e86feeb27bc296cb3",
+   "data": "2027-01-03",
+   "nome": "Fixture contínuo",
+   "descricao": "- 5km 6:12/km Pace intensity=active"
+  },
+  {
+   "id": "plano-2027-01-03-2-74e44f0bc93fc3f97894d4743c3e6d1f",
+   "data": "2027-01-03",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-05-1-2280dec0299f0021b9a748c6cb6ab22a",
+   "data": "2027-01-05",
+   "nome": "Fixture contínuo",
+   "descricao": "- 5km 6:12/km Pace intensity=active"
+  },
+  {
+   "id": "plano-2027-01-07-1-71ca69a3ade351822887248309bbd2a1",
+   "data": "2027-01-07",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-09-1-23391843539aa51b72ce5ba00ad033fc",
+   "data": "2027-01-09",
+   "nome": "Fixture educativos",
+   "descricao": "- 3km 6:12/km Pace intensity=active\n\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n\n- 2m intensity=other\n\n- 1m intensity=recovery"
+  },
+  {
+   "id": "plano-2027-01-12-1-98d6a63a53d1539fcba0c34bb0418e5b",
+   "data": "2027-01-12",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-12-2-0ecbab1a83ccf888658f7444fb0b2715",
+   "data": "2027-01-12",
+   "nome": "Fixture contínuo",
+   "descricao": "- 5km 6:12/km Pace intensity=active"
+  },
+  {
+   "id": "plano-2027-01-14-1-31fc0ea3d6b081df65682641e00fee6c",
+   "data": "2027-01-14",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-16-1-cd98ab4b1a86c2175d5d375ca0e00450",
+   "data": "2027-01-16",
+   "nome": "Fixture educativos",
+   "descricao": "- 3km 6:12/km Pace intensity=active\n\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n\n- 2m intensity=other\n\n- 1m intensity=recovery"
+  },
+  {
+   "id": "plano-2027-01-19-1-e96752b5a8733350851349060e29e341",
+   "data": "2027-01-19",
+   "nome": "Fixture contínuo",
+   "descricao": "- 5km 6:12/km Pace intensity=active"
+  },
+  {
+   "id": "plano-2027-01-21-1-9066322353492fb2794652e043a172c0",
+   "data": "2027-01-21",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-23-1-fd82f25db3bee999e3ba2f2c8ccef033",
+   "data": "2027-01-23",
+   "nome": "Fixture educativos",
+   "descricao": "- 3km 6:12/km Pace intensity=active\n\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n\n- 2m intensity=other\n\n- 1m intensity=recovery"
+  },
+  {
+   "id": "plano-2027-01-26-1-ff9850723d48b4c663c7f3bdf0faf0d0",
+   "data": "2027-01-26",
+   "nome": "Fixture contínuo",
+   "descricao": "- 5km 6:12/km Pace intensity=active"
+  },
+  {
+   "id": "plano-2027-01-28-1-e728c66c2a66ed144ae4762411ad1808",
+   "data": "2027-01-28",
+   "nome": "Fixture tiros",
+   "descricao": "- 5m 6:30/km Pace intensity=warmup\n\n2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 1km 5:40/km Pace intensity=interval\n- 0.2km intensity=recovery\n- 1km 5:40/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown"
+  },
+  {
+   "id": "plano-2027-01-30-1-991a536c3ee1b7f08bafecb46c385c21",
+   "data": "2027-01-30",
+   "nome": "Fixture educativos",
+   "descricao": "- 3km 6:12/km Pace intensity=active\n\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n- 20s 4:15/km Pace intensity=interval\n\n- 2m intensity=other\n\n- 1m intensity=recovery"
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+  "versao": "1.0",
+  "plano_id": "fixture-garmin",
+  "revisao": 1,
+  "nome": "Fixture sintética Garmin — não importar",
+  "periodo": { "inicio": "2027-01-01", "fim": "2027-01-31" },
+  "catalogos": {},
+  "modulos": {
+    "corrida": {
+      "modelos": [
+        { "id": "continuo", "nome": "Fixture contínuo", "tipo": "rodagem_leve", "distancia_m": 5000, "ritmo_s_km": 372,
+          "blocos": [ { "id": "b1", "tipo": "trabalho", "repeticoes": 1, "distancia_m": 5000, "duracao_s": null, "ritmo_s_km": 372 } ] },
+        { "id": "tiros", "nome": "Fixture tiros", "tipo": "intervalado", "distancia_m": null, "ritmo_s_km": null,
+          "blocos": [
+            { "id": "warm", "tipo": "aquecimento", "repeticoes": 1, "distancia_m": null, "duracao_s": 300, "ritmo_s_km": 390 },
+            { "id": "run", "tipo": "trabalho", "repeticoes": 3, "distancia_m": 400, "duracao_s": null, "ritmo_s_km": 330, "recuperacao": { "distancia_m": null, "duracao_s": 90, "ritmo_s_km": null } },
+            { "id": "km", "tipo": "trabalho", "repeticoes": 2, "distancia_m": 1000, "duracao_s": null, "ritmo_s_km": 340, "recuperacao": { "distancia_m": 200, "duracao_s": null, "ritmo_s_km": null } },
+            { "id": "cool", "tipo": "desaquecimento", "repeticoes": 1, "distancia_m": null, "duracao_s": 300, "ritmo_s_km": 390 }
+          ] },
+        { "id": "strides", "nome": "Fixture educativos", "tipo": "rodagem_leve", "distancia_m": null, "ritmo_s_km": null,
+          "blocos": [
+            { "id": "easy", "tipo": "trabalho", "repeticoes": 1, "distancia_m": 3000, "duracao_s": null, "ritmo_s_km": 372 },
+            { "id": "acel", "tipo": "trabalho", "repeticoes": 4, "distancia_m": null, "duracao_s": 20, "ritmo_s_km": 255 },
+            { "id": "solo", "tipo": "livre", "repeticoes": 1, "distancia_m": null, "duracao_s": 120, "ritmo_s_km": null, "recuperacao": { "distancia_m": null, "duracao_s": 60, "ritmo_s_km": null } },
+            { "id": "fim", "tipo": "recuperacao", "repeticoes": 1, "distancia_m": null, "duracao_s": 60, "ritmo_s_km": null }
+          ] }
+      ],
+      "semana": { "seg": [], "ter": ["continuo"], "qua": [], "qui": ["tiros"], "sex": [], "sab": ["strides"], "dom": [] },
+      "excecoes": { "2027-01-02": [], "2027-01-03": ["continuo", "tiros"], "2027-01-12": ["tiros", "continuo"] }
+    }
+  }
+}
