@@ -27,13 +27,13 @@ const shot = async n => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}.p
 const settle = () => p.waitForTimeout(400);
 
 // Servidor simulado das rotas da integração
-let statusState = 'ready', sendReply = null;
+let statusState = 'ready', sendReply = null, sendDelay = 300;
 const apiCalls = [];
 await p.route('**/api/garmin/**', async route => {
   const r = route.request();
   apiCalls.push({ url: r.url(), auth: r.headers().authorization, body: r.postData() });
   if (r.url().endsWith('/status')) return route.fulfill({ status: statusState === 'ready' ? 200 : 503, contentType: 'application/json', body: JSON.stringify({ state: statusState }) });
-  await new Promise(res => setTimeout(res, 300));
+  await new Promise(res => setTimeout(res, sendDelay));
   const n = JSON.parse(r.postData()).sessions.length;
   return route.fulfill(sendReply || { status: 200, contentType: 'application/json', body: JSON.stringify({ state: 'confirmed', sent: n, count: n }) });
 });
@@ -118,6 +118,38 @@ assert.equal(await snapshot(), beforeSend, 'enviar não altera o plano nem regis
 await p.click('#gm-close'); await settle();
 log('envio confirmado: 1 pedido, mensagem "enviadas ao Intervals.icu", dados do Hybrid intactos');
 
+// 4b) Fechar e reabrir a janela durante um envio em andamento: sem erro de estado e sem envio concorrente
+sendDelay = 2500;
+const n0 = sends().length;
+await openGarmin();
+await p.waitForFunction(() => /Pronto/.test(document.querySelector('#gm-status').textContent));
+await p.check('#gm-ack'); await settle();
+await p.click('#gm-send');
+await p.waitForTimeout(150);
+await closeSheet();                                   // fecha no meio do envio
+await openGarmin();                                   // reabre: envio anterior ainda em andamento
+assert.match(await p.textContent('#gm-out'), /envio anterior ainda está em andamento/);
+assert.ok(await p.isDisabled('#gm-send'), 'não permite um segundo envio concorrente');
+await p.click('#gm-send', { force: true }).catch(() => {});
+await p.waitForSelector('#gm-close', { timeout: 8000 });  // o resultado aparece na janela reaberta
+assert.match(await p.textContent('#gm-out'), /5 corridas enviadas ao Intervals\.icu/);
+assert.equal(sends().length, n0 + 1, 'um único pedido apesar de fechar/reabrir');
+await p.click('#gm-close'); await settle();
+// fechar e só reabrir depois que o envio terminou: aviso e resultado guardado para a próxima abertura
+await openGarmin();
+await p.waitForFunction(() => /Pronto/.test(document.querySelector('#gm-status').textContent));
+await p.check('#gm-ack'); await settle();
+await p.click('#gm-send'); await p.waitForTimeout(150);
+await closeSheet();
+await p.waitForFunction(() => /enviadas ao Intervals\.icu/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 });
+await p.evaluate(() => { location.hash = 'corridas'; }); await settle();
+await p.click('[data-act=garmin]'); await p.waitForSelector('#gm-close');
+assert.match(await p.textContent('#gm-out'), /5 corridas enviadas/);
+assert.equal(sends().length, n0 + 2);
+await p.click('#gm-close'); await settle();
+sendDelay = 300;
+log('fechar/reabrir durante o envio: sem erro, sem envio concorrente, resultado mostrado uma vez');
+
 // 5) Resultado incerto e erro externo não quebram o app
 sendReply = { status: 502, contentType: 'application/json', body: JSON.stringify({ state: 'uncertain', reason: 'timeout' }) };
 await openGarmin();
@@ -154,7 +186,7 @@ assert.ok(await p.isDisabled('#gm-send'));
 await closeSheet();
 log('período sem corridas: nada a enviar');
 
-assert.equal(sends().length, 2);
+assert.equal(sends().length, 4);
 assert.deepEqual(errs, [], 'sem erros no console');
 log('sem erros no console');
 await b.close();

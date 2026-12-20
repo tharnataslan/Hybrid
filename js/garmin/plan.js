@@ -98,9 +98,15 @@ export async function collectSessions(state, { from, to, today, choices = {} }) 
       for (const old of (state.layers || []).filter(l => l.source === 'import' && l.planId === R.planId && l.rev < R.rev)) {
         const oldList = runIds(old, date);
         if (!oldList) continue;
+        const nameOf = (layer, id) => { const t = layer.modules.run.templates.find(x => x.id === id); return t ? (t.title || 'corrida') : 'corrida'; };
         oldList.forEach((tid, k) => {
           const cur = rootList[k];
-          const nameOf = (layer, id) => { const t = layer.modules.run.templates.find(x => x.id === id); return t ? (t.title || 'corrida') : 'corrida'; };
+          // Reorganização: a corrida antiga continua no dia em outra posição, ou a nova já estava no dia
+          // em outra posição. O ID por posição passaria a apontar para outro treino: bloqueia.
+          if (cur != null && cur !== tid && (rootList.includes(tid) || oldList.includes(cur))) {
+            errors.push({ where: date, code: 'rev-reordered', msg: `a revisão ${R.rev} reorganizou as corridas deste dia (posição ${k + 1}: “${nameOf(old, tid)}” → “${nameOf(R, cur)}”). Se este dia já foi enviado, o envio sobrescreveria um treino diferente; exclua este dia do período e ajuste o evento no Intervals.icu manualmente` });
+            return;
+          }
           if (cur == null) warnings.push({ where: date, material: true, code: 'rev-removed', msg: `a revisão ${old.rev} tinha “${nameOf(old, tid)}” na posição ${k + 1}; a revisão ${R.rev} não tem — evento antigo, se enviado, continua no Intervals.icu` });
           else if (cur !== tid) warnings.push({ where: date, material: true, code: 'rev-replaced', msg: `posição ${k + 1}: “${nameOf(old, tid)}” (revisão ${old.rev}) será substituída por “${nameOf(R, cur)}” (revisão ${R.rev}) no mesmo evento, se já tiver sido enviada` });
         });

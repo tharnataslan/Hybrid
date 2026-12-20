@@ -172,17 +172,41 @@ test('identidade: edição de ritmo atualiza o mesmo evento; remoção avisa sem
   assert.equal(custom.sessions[0].id, await legacyId('fixture-garmin', '2027-01-14', 1));
   assert.equal(custom.sessions[1].id, await appId('2027-01-14', 'manual-1'));
 });
-test('identidade: nova revisão mantém slot e avisa substituição/remoção; ambiguidade bloqueia', async () => {
+test('identidade: nova revisão com troca simples mantém o slot e avisa; remoção avisa', async () => {
   const state = emptyState();
   importInto(state, PLAN, TODAY, 1000);
   const rev2 = clone(PLAN); rev2.revisao = 2;
-  rev2.modulos.corrida.excecoes['2027-01-12'] = ['continuo'];
-  rev2.modulos.corrida.excecoes['2027-01-03'] = ['continuo'];
+  rev2.modulos.corrida.excecoes['2027-01-05'] = ['strides'];        // terça: contínuo → educativos
+  rev2.modulos.corrida.excecoes['2027-01-03'] = ['continuo'];       // domingo: tira a 2ª corrida
+  importInto(state, rev2, TODAY, 2000);
+  const r = await collectSessions(state, { from: '2027-01-03', to: '2027-01-05', today: TODAY });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.sessions.find(s => s.date === '2027-01-05').id, await legacyId('fixture-garmin', '2027-01-05', 1));
+  assert.ok(r.warnings.some(w => w.code === 'rev-replaced' && w.material && w.where === '2027-01-05'));
+  assert.ok(r.warnings.some(w => w.code === 'rev-removed' && w.where === '2027-01-03'));
+});
+test('identidade: revisão que reorganiza corridas do dia bloqueia o envio (sem sobrescrever outro treino)', async () => {
+  const state = emptyState();
+  importInto(state, PLAN, TODAY, 1000);                               // 12/01: [tiros, contínuo]
+  const rev2 = clone(PLAN); rev2.revisao = 2;
+  rev2.modulos.corrida.excecoes['2027-01-12'] = ['continuo', 'tiros']; // ordem invertida
   importInto(state, rev2, TODAY, 2000);
   const r = await collectSessions(state, { from: '2027-01-12', to: '2027-01-12', today: TODAY });
-  assert.equal(r.sessions[0].id, await legacyId('fixture-garmin', '2027-01-12', 1));
-  assert.ok(r.warnings.some(w => w.code === 'rev-replaced'));
-  assert.ok(r.warnings.some(w => w.code === 'rev-removed'));
+  assert.ok(r.errors.some(e => e.code === 'rev-reordered' && e.where === '2027-01-12'));
+  assert.ok(!r.warnings.some(w => w.code === 'rev-replaced'), 'troca ambígua não vira aviso confirmável');
+  // corrida que estava no dia sobe de posição ao remover a primeira: também é reorganização
+  const rev3 = clone(PLAN); rev3.revisao = 3;
+  rev3.modulos.corrida.excecoes['2027-01-12'] = ['continuo'];
+  importInto(state, rev3, TODAY, 3000);
+  const r3 = await collectSessions(state, { from: '2027-01-12', to: '2027-01-12', today: TODAY });
+  assert.ok(r3.errors.some(e => e.code === 'rev-reordered'));
+  // o restante do período sem reorganização continua liberado
+  const free = await collectSessions(state, { from: '2027-01-13', to: '2027-01-20', today: TODAY });
+  assert.deepEqual(free.errors, []);
+  assert.ok(free.sessions.length > 0);
+});
+test('identidade: duplicata no mesmo dia bloqueia', async () => {
+  const state = emptyState(); importInto(state, PLAN);
   state.days['2027-01-14'] = { date: '2027-01-14', custom: true, done: {}, notes: {}, water: 0, waterGoal: 0, items: [{ id: 'dup', kind: 'run', title: 'A', km: 2, blocks: [] }, { id: 'dup', kind: 'run', title: 'A', km: 2, blocks: [] }] };
   const amb = await collectSessions(state, { from: '2027-01-14', to: '2027-01-14', today: TODAY });
   assert.ok(amb.errors.some(e => /ambígua/.test(e.msg)));

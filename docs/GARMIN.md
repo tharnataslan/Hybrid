@@ -47,7 +47,7 @@ Nenhuma dessas variáveis é lida pelo navegador. A chave do Intervals.icu nunca
 4. Toque em **Enviar N corridas ao Intervals.icu**. O resultado diz quantas o Intervals.icu confirmou.
 5. Confira o calendário do Intervals.icu e o do Garmin Connect, e sincronize o relógio. A Garmin recebe os treinos **aos poucos, geralmente os dos próximos 7 dias**, mesmo com o mês inteiro no Intervals.icu.
 
-Reenviar o mesmo período **atualiza** os mesmos eventos (mesmo identificador), sem duplicar. Nada é apagado no Intervals.icu: se uma corrida sair do plano ou mudar de dia, remova o evento antigo manualmente lá, se quiser.
+Reenviar o mesmo período **atualiza** os mesmos eventos (mesmo identificador), sem duplicar. Se uma nova revisão do plano **reorganizar** as corridas de um dia (trocar a ordem ou mover uma corrida que já estava no dia para outra posição), esse dia fica **bloqueado**, porque o identificador por posição apontaria para um treino diferente: tire o dia do período e ajuste o evento no Intervals.icu manualmente. Só um envio acontece por vez; fechar a janela durante o envio não o cancela nem repete, e o resultado aparece ao reabrir. Nada é apagado no Intervals.icu: se uma corrida sair do plano ou mudar de dia, remova o evento antigo manualmente lá, se quiser.
 
 ## 4. Desligar, trocar a chave e reativar
 - **Desligar na hora:** mude `HYBRID_GARMIN_ENABLED` para `false` (ou apague) e faça novo deploy. O botão continua no app, mas o servidor recusa qualquer envio. Nenhum dado do Hybrid é apagado. Treinos já enviados continuam no calendário do Intervals.icu/Garmin.
