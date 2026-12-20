@@ -2,7 +2,7 @@
 import { state, templatesFor, sourceFor } from '../store.js';
 import { kmOf, runsIn, lastWeeks, dayView, RUN_TYPES } from '../model.js';
 import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonthLong, num, fmtDuration, fmtPace, paceOf, WD_SHORT, weekday, range } from '../util.js';
-import { icon, card, stat, pageHead, empty, daysLabel } from '../ui.js';
+import { icon, card, stat, pageHead, empty, daysLabel, toast } from '../ui.js';
 import { columns, line } from '../charts.js';
 import { on } from '../nav.js';
 import { openRunForm, blockText } from '../forms.js';
@@ -17,7 +17,8 @@ function plan() {
   const list = templatesFor('run');
   const src = sourceFor('run');
   return card('Corridas planejadas', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Edições valem a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(r => `<button class="pi" data-act="runplan" data-id="${esc(r.id)}"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>${esc(r.title || RUN_TYPES[r.type] || 'Corrida')}</b><span>${[!r.type ? 'tipo não definido' : r.title && r.title !== RUN_TYPES[r.type] ? RUN_TYPES[r.type] : '', daysLabel(r.days), r.km ? num(r.km, 2) + ' km' : '', r.pace ? fmtPace(r.pace) + '/km' : '', r.blocks.length ? r.blocks.length + ' bloco' + (r.blocks.length > 1 ? 's' : '') : ''].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma corrida no planejamento.</p>'}</div>`,
-    { action: `<button class="btn soft sm" data-act="runplan" data-id="">${icon('plus', 14)} Corrida</button>` });
+    { action: `<button class="btn soft sm" data-act="runplan" data-id="">${icon('plus', 14)} Corrida</button>` })
+    + `<button type="button" class="btn ghost block" data-act="garmin">${icon('upload', 15)} Enviar corridas para Garmin</button>`;
 }
 
 function history() {
@@ -59,6 +60,8 @@ export function render() {
 
 on({
   rtab: el => { view.tab = el.dataset.k; rr(); },
+  // Integração Garmin opcional: carregada só ao tocar; falha aqui não afeta o restante do app.
+  garmin: () => import('../garmin/ui.js').then(m => m.openGarmin()).catch(() => toast('Envio para Garmin indisponível agora (sem conexão?).', { kind: 'err' })),
   runplan: el => editRun(el.dataset.id),
   newrun: () => openRunForm(null),
   editrun: el => { const r = state.runs.find(x => x.id === el.dataset.id); if (r) openRunForm(r); },

@@ -142,3 +142,11 @@ export async function fetchLegacyCloud() {
     log: logs.map(l => ({ id: l.id, date: l.log_date, split: l.split_name, items: items.filter(i => i.log_id === l.id).map(i => ({ name: i.name })) })),
   };
 }
+
+/* Token da sessão atual (usado só pela integração Garmin opcional, para o servidor validar quem chama).
+   Não carrega a biblioteca nem inicia login: sem sincronização ativa, retorna null. */
+export async function accessToken() {
+  if (!sync.user || !sb) return null;
+  const { data } = await sb.auth.getSession();
+  return (data && data.session && data.session.access_token) || null;
+}
