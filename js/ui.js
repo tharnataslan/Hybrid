@@ -25,6 +25,11 @@ const P = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14', upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
+  up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
+  file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
+  undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 };
 export const icon = (n, s = 20, w = 1.8) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 export const KIND_ICON = { strength: 'dumb', run: 'run', meal: 'meal', habit: 'habit', water: 'water' };
@@ -48,16 +53,26 @@ export function ring(p, size = 112, stroke = 10, cls = '') {
 export const dayChips = (name, days) => `<div class="chips" role="group">${WEEK_ORDER.map(d => `<label class="chip"><input type="checkbox" name="${name}" value="${d}" ${days.includes(d) ? 'checked' : ''}><span>${WD_SHORT[d]}</span></label>`).join('')}</div>`;
 export const daysLabel = days => days.length === 7 ? 'Todos os dias' : !days.length ? 'Nenhum dia' : WEEK_ORDER.filter(d => days.includes(d)).map(d => WD_SHORT[d]).join(' · ');
 
-/* ---------- Sheet (formulários em folha inferior) ---------- */
+/* ---------- Sheet (formulários em folha inferior) ----------
+   screen: editor em tela cheia (voltar, título, rodapé fixo Cancelar/Salvar), usado nas áreas
+   de planejamento. Em telas largas vira um painel centralizado. */
 let sheetClose = null;
-export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false } = {}) {
+export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false, screen = false, isDirty } = {}) {
   closeSheet(true);
+  closeMenu();
+  const tt = $('#toast'); if (tt) tt.classList.remove('on');
   const root = $('#sheet');
-  root.innerHTML = `<div class="sheet-bg" data-close></div><form class="sheet${wide ? ' wide' : ''}" novalidate><div class="sheet-grab"></div><div class="sheet-h"><h3>${title}</h3><button type="button" class="icon-btn" data-close aria-label="Fechar">${icon('close', 18)}</button></div><div class="sheet-b">${html}<p class="form-err" role="alert"></p></div>${onSubmit ? `<div class="sheet-f">${secondary}<button class="btn primary" type="submit">${submitLabel}</button></div>` : ''}</form>`;
+  const head = screen
+    ? `<div class="sheet-h scr-h"><button type="button" class="icon-btn back" data-close aria-label="Voltar">${icon('left', 22, 2.2)}</button><h3 class="scr-t">${title}</h3><span class="scr-a">${secondary}</span></div>`
+    : `<div class="sheet-grab"></div><div class="sheet-h"><h3>${title}</h3><button type="button" class="icon-btn" data-close aria-label="Fechar">${icon('close', 18)}</button></div>`;
+  const foot = !onSubmit ? '' : screen
+    ? `<div class="sheet-f scr-f"><button type="button" class="btn soft" data-close data-cancel>Cancelar</button><button class="btn primary" type="submit">${submitLabel}</button></div>`
+    : `<div class="sheet-f">${secondary}<button class="btn primary" type="submit">${submitLabel}</button></div>`;
+  root.innerHTML = `<div class="sheet-bg" data-close></div><form class="sheet${wide ? ' wide' : ''}${screen ? ' screen' : ''}" novalidate>${head}<div class="sheet-b">${html}<p class="form-err" role="alert"></p></div>${foot}</form>`;
   root.classList.add('on');
   document.body.classList.add('lock');
   const form = $('form', root);
-  const setErr = m => { const el = $('.form-err', root); if (el) el.textContent = m; };
+  const setErr = m => { const el = $('.form-err', root); if (el) { el.textContent = m; if (m && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
   let busy = false;
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -71,12 +86,47 @@ export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar
     } catch (x) { setErr(x.message || String(x)); }
     finally { busy = false; }
   });
-  $$('[data-close]', root).forEach(b => b.addEventListener('click', () => closeSheet()));
+  // Só o fechamento pelo usuário consulta o rascunho; salvar não dispara a confirmação.
+  $$('[data-close]', root).forEach(b => b.addEventListener('click', () => {
+    if (isDirty && busy) return;
+    if (form._back) { form._back(); return; }
+    if (isDirty && isDirty(form) && !window.confirm('Descartar alterações não salvas?')) return;
+    closeSheet();
+  }));
   sheetClose = () => {};
   if (onOpen) onOpen(form);
   return form;
 }
+/* Atualiza título e rótulo principal de um editor em tela cheia (subtelas). */
+export function setScreen(form, { title, submitLabel, action }) {
+  if (title != null) { const t = $('.scr-t', form); if (t) t.textContent = title; }
+  if (submitLabel != null) { const b = $('.scr-f button[type=submit]', form); if (b) b.textContent = submitLabel; }
+  if (action != null) { const a = $('.scr-a', form); if (a) a.style.visibility = action ? '' : 'hidden'; }
+  const e = $('.form-err', form); if (e) e.textContent = '';
+  const b = $('.sheet-b', form); if (b) b.scrollTop = 0;
+}
+/* Cabeçalho grande dos editores: título e trilha curta. */
+export const edHead = (title, crumb = '') => `<div class="ed-head"><h1>${esc(title)}</h1>${crumb ? `<p class="ed-crumb">${crumb}</p>` : ''}</div>`;
+export const kebab = (attrs, label = 'Mais opções') => `<button type="button" class="kebab" ${attrs} aria-label="${label}"><svg width="4" height="18" viewBox="0 0 4 18" aria-hidden="true"><circle cx="2" cy="2" r="2"/><circle cx="2" cy="9" r="2"/><circle cx="2" cy="16" r="2"/></svg></button>`;
+
+/* Menu de ações curto, ancorado ao botão ⋮. items: [{ label, fn, danger, on }] */
+export function openMenu(anchor, items) {
+  closeMenu();
+  const wrap = document.createElement('div');
+  wrap.className = 'menu-wrap';
+  wrap.innerHTML = `<div class="menu-bg"></div><div class="menu" role="menu">${items.map((it, i) => `<button type="button" role="menuitem" data-mi="${i}" class="${it.danger ? 'danger' : ''}${it.on ? ' on' : ''}">${esc(it.label)}${it.on ? icon('check', 16, 2.2) : ''}</button>`).join('')}</div>`;
+  document.body.appendChild(wrap);
+  const m = $('.menu', wrap), r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  $('.menu-bg', wrap).addEventListener('click', closeMenu);
+  $$('[data-mi]', wrap).forEach(b => b.addEventListener('click', () => { closeMenu(); items[+b.dataset.mi].fn(); }));
+}
+export function closeMenu() { $$('.menu-wrap').forEach(x => x.remove()); }
+
 export function closeSheet(instant) {
+  closeMenu();
   const root = $('#sheet');
   if (!root || !root.classList.contains('on')) return;
   root.classList.remove('on');

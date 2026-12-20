@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePlan, defaultPlan, generateItems, dayView, dayStats, planFor, withNewVersion, effectiveFrom, reapplyPlan, rangeStats, isTracked, fromLegacy, materialize } from '../js/model.js';
+import { blockDistanceM, plannedDistM, runSequence, recoveryMode, parseRecovery, trackDraft } from '../js/editors.js';
+import { mealAction } from '../js/views/food.js';
 import { parseDuration, parsePace, weekStart, addDays, weekday, isValidDate, fmtDuration } from '../js/util.js';
 
 const MON = '2026-12-14'; // segunda-feira
@@ -20,8 +22,9 @@ test('datas', () => {
 test('rotina gerada por dia da semana', () => {
   const s = mkState(basePlan());
   const mon = dayView(s, MON).items.map(i => i.kind + ':' + i.title);
-  assert.deepEqual(mon.slice(0, 2), ['strength:Peito e tríceps', 'run:Intervalado']);
+  // ordem obrigatória: alimentação, musculação, corrida, hábitos
   assert.equal(mon.filter(x => x.startsWith('meal')).length, 5);
+  assert.deepEqual(mon.slice(5), ['strength:Peito e tríceps', 'run:Intervalado (tiros)', 'habit:Mobilidade']);
   const tue = dayView(s, addDays(MON, 1)).items;
   assert.equal(tue.filter(i => i.kind === 'strength' || i.kind === 'run').length, 0);
   assert.equal(dayView(s, MON).waterGoal, 3500);
@@ -93,4 +96,81 @@ test('importação do app anterior', () => {
   const r = fromLegacy({ runs: [{ id: 'a', date: MON, km: 5, sec: 1500, type: 'Longão' }], log: [{ id: 'b', date: MON, split: 'A', items: [{ name: 'Supino' }] }] });
   assert.equal(r.runs[0].km, 5); assert.equal(r.runs[0].title, 'Longão');
   assert.equal(r.strength[0].exercises, 'Supino');
+});
+
+/* Regressões dos editores: cálculos, recuperação, consultas históricas e rascunhos. */
+test('distância: total manual divergente é identificado; só soma etapas com distância completa', () => {
+  const blocks = [
+    { type: 'aquecimento', reps: 1, distM: 2000 },
+    { type: 'trabalho', reps: 6, distM: 400, rec: { distM: 200, durSec: 90 } },
+    { type: 'desaquecimento', reps: 1, distM: 1000 },
+  ];
+  assert.equal(blockDistanceM(blocks), 6400); // 5 recuperações, não 6
+  assert.deepEqual(plannedDistM({ km: 6.4 }, blocks), { m: 6400, from: '', mismatch: false, sum: 6400 });
+  blocks[1].reps = 7;
+  assert.deepEqual(plannedDistM({ km: 6.4 }, blocks), { m: 6400, from: '', mismatch: true, sum: 7000 });
+  assert.deepEqual(plannedDistM({ km: null }, blocks), { m: 7000, from: 'pela soma das etapas', mismatch: false, sum: 7000 });
+  blocks[1].rec = { distM: null, durSec: 90 };
+  assert.equal(blockDistanceM(blocks), null);
+  assert.equal(plannedDistM({ km: 6.4 }, blocks).mismatch, false);
+  assert.equal(plannedDistM({ km: null }, blocks), null);
+  blocks[1].reps = 1;
+  assert.equal(blockDistanceM(blocks), 3400); // nenhuma recuperação entre uma única repetição
+  assert.equal(blockDistanceM([{ reps: 1, durSec: 120 }]), null);
+  assert.equal(blockDistanceM([]), null);
+});
+
+test('recuperação: ambos os valores são mantidos e validados independentemente', () => {
+  assert.equal(recoveryMode({ distM: 200, durSec: 90 }), 'both');
+  assert.equal(recoveryMode({ distM: 200, durSec: null }), 'dist');
+  assert.equal(recoveryMode({ distM: null, durSec: 90 }), 'time');
+  assert.equal(recoveryMode(null), 'none');
+  const d = { rmode: 'both', recDist: '200', recDur: '1:30' };
+  assert.deepEqual(parseRecovery(d, 6), { distM: 200, durSec: 90 });
+  assert.deepEqual(parseRecovery({ ...d, rmode: 'dist' }, 4), { distM: 200, durSec: null });
+  assert.deepEqual(parseRecovery({ ...d, rmode: 'time' }, 4), { distM: null, durSec: 90 });
+  assert.equal(parseRecovery(d, 1), null);
+  assert.equal(parseRecovery({ ...d, rmode: 'none' }, 6), null);
+  assert.match(parseRecovery({ ...d, recDist: '200.5' }, 6), /metros/);
+  assert.match(parseRecovery({ ...d, recDur: '1:90' }, 6), /tempo/);
+  assert.match(parseRecovery({ ...d, recDist: '1000001' }, 6), /metros/);
+  assert.match(parseRecovery({ ...d, recDur: '24:00:01' }, 6), /tempo/);
+});
+
+test('refeição: consulta passada não abre o editor mesmo com o mesmo ID vigente', () => {
+  assert.equal(mealAction('2026-12-14', '2026-12-15', true), 'mealday');
+  assert.equal(mealAction('2026-12-14', '2026-12-15', false), 'mealday');
+  assert.equal(mealAction('2026-12-15', '2026-12-15', true), 'meal');
+  assert.equal(mealAction('2026-12-16', '2026-12-15', true), 'meal');
+  assert.equal(mealAction('2026-12-15', '2026-12-15', false), 'mealday');
+});
+
+test('rascunho: detecta valores inválidos, mudanças de estrutura e reversão ao original', () => {
+  const draft = { name: '', amount: null, blocks: [] };
+  const read = f => { draft.name = f.name; draft.amount = f.amount; };
+  const guard = trackDraft(read, () => draft);
+  const unchanged = { name: '', amount: null };
+  guard.start(unchanged);
+  assert.equal(guard.changed(unchanged), false);
+  assert.equal(guard.changed({ ...unchanged, amount: NaN }), true);
+  assert.equal(guard.changed({ ...unchanged, name: 'Alterado' }), true);
+  assert.equal(guard.changed(unchanged), false);
+  draft.blocks.push({ id: 'b1' });
+  assert.equal(guard.changed(unchanged), true);
+  draft.blocks.pop();
+  assert.equal(guard.changed(unchanged), false);
+});
+
+test('gráfico: mostra sequência exata e compacta extremos sem inventar última recuperação', () => {
+  const seq = reps => runSequence([{ type: 'aquecimento', reps: 1 }, { type: 'trabalho', reps, rec: {} }, { type: 'desaquecimento', reps: 1 }]);
+  assert.deepEqual(seq(2), { total: 5, seq: ['aquecimento', 'trabalho', 'rec', 'trabalho', 'desaquecimento'] });
+  assert.equal(seq(11).seq.length, 23); // abaixo do limite
+  assert.equal(runSequence([{ type: 'trabalho', reps: 24 }]).seq.length, 24);
+  const large = seq(1000);
+  assert.equal(large.total, 2001);
+  assert.equal(large.seq.length, 25);
+  assert.equal(large.seq[12], null);
+  assert.deepEqual(large.seq.slice(-3), ['rec', 'trabalho', 'desaquecimento']);
+  assert.equal(large.seq[0], 'aquecimento');
+  assert.deepEqual(runSequence([]), { total: 0, seq: [] });
 });

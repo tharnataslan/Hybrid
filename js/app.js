@@ -3,7 +3,7 @@ import { load, subscribe, setErrorHandler, isConfigured, initPlan, findLegacyLoc
 import { defaultPlan } from './model.js';
 import { today, esc, parseNum } from './util.js';
 import { icon, $, toast, closeSheet, field } from './ui.js';
-import { nav, bindActions } from './nav.js';
+import { nav, bindActions, on } from './nav.js';
 import { installTooltips } from './charts.js';
 import { initSync, onSyncChange } from './sync.js';
 import * as dashboard from './views/dashboard.js';
@@ -11,23 +11,27 @@ import * as plan from './views/plan.js';
 import * as runs from './views/runs.js';
 import * as strength from './views/strength.js';
 import * as food from './views/food.js';
+import * as profile from './views/profile.js';
 import * as settings from './views/settings.js';
+import { openImport } from './views/plan.js';
 
+/* Seis destinos aprovados; Ajustes fica na engrenagem do Perfil */
 const ROUTES = {
   dash: { label: 'Hoje', icon: 'home', view: dashboard },
   plano: { label: 'Planejar', icon: 'plan', view: plan },
-  corridas: { label: 'Corridas', icon: 'run', view: runs },
   musculacao: { label: 'Musculação', icon: 'dumb', view: strength },
+  corridas: { label: 'Corrida', icon: 'run', view: runs },
   alimentacao: { label: 'Alimentação', icon: 'meal', view: food },
+  perfil: { label: 'Perfil', icon: 'user', view: profile },
   ajustes: { label: 'Ajustes', icon: 'gear', view: settings, hidden: true },
 };
 const main = () => $('#main');
 let lastDay = today();
 
 function renderNav() {
-  $('#nav').innerHTML = `<div class="brand"><span class="brand-i">${icon('chart', 16, 2.2)}</span><span>Performance</span></div>`
-    + Object.entries(ROUTES).filter(([, r]) => !r.hidden).map(([k, r]) => `<a href="#${k}" class="${nav.route === k ? 'on' : ''}" ${nav.route === k ? 'aria-current="page"' : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('')
-    + `<a href="#ajustes" class="side-only ${nav.route === 'ajustes' ? 'on' : ''}">${icon('gear', 22)}<span>Ajustes</span></a>`;
+  const cur = nav.route === 'ajustes' ? 'perfil' : nav.route;
+  $('#nav').innerHTML = `<div class="brand"><span class="brand-i">${icon('chart', 16, 2.2)}</span><span>Hybrid</span></div>`
+    + Object.entries(ROUTES).filter(([, r]) => !r.hidden).map(([k, r]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('');
 }
 
 function render(animate = false) {
@@ -48,37 +52,59 @@ function route() {
   if (changed) scrollTo({ top: 0 });
 }
 
-/* ---------- Onboarding: rotina inicial ---------- */
+/* ---------- Primeira abertura: importar ou montar, em uma sequência única ---------- */
 function renderOnboarding() {
   $('#nav').innerHTML = '';
-  const p = defaultPlan();
+  if (onboardManual) return renderManual();
   main().innerHTML = `<div class="page onboard enter">
     <div class="ob-hero"><span class="brand-i lg">${icon('chart', 22, 2.2)}</span><h1>Planeje uma vez.<br>Execute todos os dias.</h1>
-    <p class="sub">Defina sua rotina base. Depois, a cada dia, basta marcar o que você realizou.</p></div>
+    <p class="sub">Importe o planejamento preparado no Claude ou monte sua rotina. Depois, no dia a dia, é só marcar.</p></div>
+    <div class="card ob-choice">
+      <button class="btn primary block lg" data-act="obimport">${icon('upload', 18)} Importar planejamento</button>
+      <button class="btn ghost block" data-act="obmanual">Montar manualmente</button>
+    </div></div>`;
+}
+let onboardManual = false;
+function renderManual() {
+  const p = defaultPlan();
+  main().innerHTML = `<div class="page onboard enter">
+    <div class="ob-hero"><h1>Sua rotina base</h1><p class="sub">Ajuste refeições e meta de água. Treinos, corridas e alimentos você monta nas próprias abas.</p></div>
     <form id="ob" class="card" novalidate>
-      <h2>Suas refeições</h2><p class="muted sm">Ajuste nomes, horários e, se quiser, os alimentos. Você pode mudar tudo depois.</p>
-      <div class="ob-meals">${p.meals.map((m, i) => `<div class="ob-m"><label class="switch-row sm"><input type="checkbox" class="switch" name="on${i}" checked></label><input name="n${i}" value="${esc(m.name)}" aria-label="Nome" maxlength="60"><input name="t${i}" type="time" value="${m.time}" aria-label="Horário"><textarea name="d${i}" rows="1" placeholder="Alimentos (opcional)" maxlength="600"></textarea></div>`).join('')}</div>
+      <h2>Refeições</h2>
+      <div class="ob-meals">${p.meals.map((m, i) => `<div class="ob-m"><label class="switch-row sm"><input type="checkbox" class="switch" name="on${i}" checked></label><input name="n${i}" value="${esc(m.name)}" aria-label="Nome" maxlength="60"><input name="t${i}" type="time" value="${m.time}" aria-label="Horário"></div>`).join('')}</div>
       ${field('Meta de água (litros por dia)', '<input name="water" inputmode="decimal" value="3,5">')}
       <p class="form-err" id="ob-err"></p>
-      <button class="btn primary block lg" type="submit">Criar minha rotina</button>
-      <p class="muted sm center">Em seguida você adiciona musculação, corridas e hábitos.</p>
+      <button class="btn primary block lg" type="submit">Começar</button>
+      <button class="btn ghost block" type="button" data-act="obback">Voltar</button>
     </form></div>`;
   $('#ob').onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
     const w = parseNum(f.water.value);
     if (w == null || Number.isNaN(w) || w < 0 || w > 15) return ($('#ob-err').textContent = 'Informe uma meta de água entre 0 e 15 litros.');
-    p.meals.forEach((m, i) => { m.name = f['n' + i].value.trim() || m.name; m.time = f['t' + i].value; m.desc = f['d' + i].value.trim(); m.active = f['on' + i].checked; });
+    p.meals.forEach((m, i) => { m.name = f['n' + i].value.trim() || m.name; m.time = f['t' + i].value; m.active = f['on' + i].checked; });
     p.waterGoal = w;
     await initPlan(p);
     const legacy = findLegacyLocal();
     if (legacy) await importLegacy(legacy);
-    plan.view.tab = 'treinos';
-    location.hash = 'plano';
+    onboardManual = false;
+    location.hash = 'dash';
     route();
-    toast('Rotina criada. Agora adicione seus treinos.');
+    toast('Rotina criada. Monte treinos e corridas nas abas Musculação e Corrida.');
   };
 }
+on({
+  obmanual: () => { onboardManual = true; render(); },
+  obback: () => { onboardManual = false; render(); },
+  obimport: () => openImport({
+    beforeApply: async () => { if (!isConfigured()) { const p = defaultPlan(); p.meals = []; p.waterGoal = 0; await initPlan(p); } },
+    onDone: async () => {
+      const legacy = findLegacyLocal();
+      if (legacy) await importLegacy(legacy);
+      location.hash = 'dash'; route();
+    },
+  }),
+});
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -97,7 +123,7 @@ async function boot() {
   bindActions(document.body);
   installTooltips(document.body);
   // Virada do dia: ao voltar ao app ou a cada minuto, atualiza a data corrente
-  const checkDay = () => { const t = today(); if (t !== lastDay) { lastDay = t; dashboard.view.date = null; food.view.date = null; render(); } };
+  const checkDay = () => { const t = today(); if (t !== lastDay) { lastDay = t; dashboard.view.date = null; render(); } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
   setInterval(checkDay, 60000);
   route();

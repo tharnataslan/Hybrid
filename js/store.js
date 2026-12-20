@@ -2,9 +2,9 @@
    Toda mutação passa por aqui: grava primeiro, depois atualiza a tela. */
 import * as db from './db.js';
 import { today, uid, addDays } from './util.js';
-import { normalizePlan, defaultPlan, withNewVersion, effectiveFrom, materialize, reapplyPlan, linkKey, findLinked, fromLegacy, latestPlan, planFor } from './model.js';
+import { normalizePlan, defaultPlan, withNewVersion, effectiveFrom, materialize, reapplyPlanned, plannedFor, linkKey, findLinked, fromLegacy, latestPlan, activeLayer, layerTemplates, withLayerTemplates } from './model.js';
 
-export const state = { settings: {}, meta: {}, versions: [], days: {}, runs: [], strength: [] };
+export const state = { settings: {}, meta: {}, profile: {}, customExercises: [], versions: [], days: {}, runs: [], strength: [], measures: [], layers: [] };
 const listeners = new Set();
 export const subscribe = fn => listeners.add(fn);
 const emit = () => listeners.forEach(fn => fn());
@@ -13,10 +13,14 @@ export const setErrorHandler = fn => { onError = fn; };
 
 export async function load() {
   const mode = await db.open();
-  const [kv, days, runs, strength] = await Promise.all(['kv', 'days', 'runs', 'strength'].map(s => db.getAll(s)));
+  const [kv, days, runs, strength, measures, layers] = await Promise.all(['kv', 'days', 'runs', 'strength', 'measures', 'layers'].map(s => db.getAll(s)));
   const k = Object.fromEntries(kv.map(x => [x.key, x.value]));
   state.settings = k.settings || {};
   state.meta = k.meta || {};
+  state.profile = k.profile || {};
+  state.customExercises = k.customExercises || [];
+  state.measures = measures;
+  state.layers = layers;
   state.versions = (k.versions || []).map(v => ({ from: v.from, plan: normalizePlan(v.plan) }));
   state.days = Object.fromEntries(days.map(d => [d.date, d]));
   state.runs = runs;
@@ -27,13 +31,13 @@ export function reloadFrom() { return load().then(emit); }
 
 /* Grava e, se falhar, desfaz o estado em memória e avisa. */
 async function commit(ops, mutateMemory) {
-  const snapshot = JSON.stringify({ d: state.days, r: state.runs, s: state.strength, v: state.versions, m: state.meta, st: state.settings });
+  const snapshot = JSON.stringify({ d: state.days, r: state.runs, s: state.strength, v: state.versions, m: state.meta, st: state.settings, p: state.profile, c: state.customExercises, me: state.measures, l: state.layers });
   mutateMemory();
   emit();
   try { await db.batch(ops); }
   catch (e) {
     const s = JSON.parse(snapshot);
-    Object.assign(state, { days: s.d, runs: s.r, strength: s.s, versions: s.v, meta: s.m, settings: s.st });
+    Object.assign(state, { days: s.d, runs: s.r, strength: s.s, versions: s.v, meta: s.m, settings: s.st, profile: s.p, customExercises: s.c, measures: s.me, layers: s.l });
     emit();
     onError('Não foi possível salvar: ' + (e && e.message || e));
     throw e;
@@ -100,11 +104,11 @@ export function saveDayOverride(date, items, waterGoal) {
   rec.custom = true;
   return commit([putDay(rec)], () => { state.days[date] = rec; });
 }
-/* Volta o dia para a rotina padrão vigente naquela data (mantém marcações compatíveis). */
+/* Volta o dia para o planejamento vigente naquela data (mantém marcações compatíveis). */
 export function resetDay(date) {
   const rec = state.days[date];
   if (!rec) return Promise.resolve();
-  const next = reapplyPlan(rec, planFor(state, date));
+  const next = reapplyPlanned(rec, plannedFor({ ...state, days: {} }, date));
   const empty = !Object.keys(next.done).length && !next.water;
   if (empty && date > today()) return commit([{ store: 'days', del: date }], () => { delete state.days[date]; });
   return commit([putDay(next)], () => { state.days[date] = next; });
@@ -113,12 +117,104 @@ export function resetDay(date) {
 export function applyLatestToToday() {
   const t = today();
   const rec = state.days[t];
-  const plan = latestPlan(state);
-  const versions = withNewVersion(state.versions, t, plan);
-  const next = rec ? reapplyPlan(rec, plan) : null;
+  const versions = withNewVersion(state.versions, t, latestPlan(state));
+  const sim = { ...state, versions, days: {} };
+  const next = rec ? reapplyPlanned(rec, plannedFor(sim, t)) : null;
   const ops = [kvOp('versions', versions)];
   if (next) ops.push(putDay(next));
   return commit(ops, () => { state.versions = versions; if (next) state.days[t] = next; });
+}
+/* Observação opcional de execução (ex.: refeição) */
+export function setNote(date, itemId, text) {
+  const rec = dayRec(date);
+  rec.notes = { ...(rec.notes || {}) };
+  if (text) rec.notes[itemId] = text; else delete rec.notes[itemId];
+  return commit([putDay(rec)], () => { state.days[date] = rec; });
+}
+
+/* ---------- fontes editáveis do planejamento ----------
+   Edição manual atua sobre o que está valendo a partir da data efetiva:
+   a camada importada que cobre essa data (gera uma nova camada "edit", preservando o passado)
+   ou a rotina semanal (gera uma nova versão). */
+const PLAN_KEY = { meal: 'meals', strength: 'strength', run: 'runs', habit: 'habits' };
+export function sourceFor(mod) {
+  const from = effectiveFrom(state, today());
+  const layer = activeLayer(state, from, mod);
+  return { from, layer };
+}
+export function templatesFor(mod) {
+  const { layer } = sourceFor(mod);
+  if (layer) return layerTemplates(layer.modules[mod]);
+  return JSON.parse(JSON.stringify(latestPlan(state)[PLAN_KEY[mod]]));
+}
+function layerCopy(layer, from, mod, modData) {
+  return { ...JSON.parse(JSON.stringify(layer)), id: uid(), source: 'edit', parent: layer.id, from: from > layer.from ? from : layer.from, createdAt: Math.max(Date.now(), ...(state.layers || []).map(l => (l.createdAt || 0) + 1)), modules: { [mod]: modData } };
+}
+export async function saveTemplates(mod, items) {
+  const { from, layer } = sourceFor(mod);
+  if (layer) {
+    const L = layerCopy(layer, from, mod, withLayerTemplates(layer.modules[mod], normalizePlan({ [PLAN_KEY[mod]]: items })[PLAN_KEY[mod]]));
+    await commit([{ store: 'layers', put: L }], () => { state.layers.push(L); });
+    return { from: L.from, layer: true };
+  }
+  const plan = JSON.parse(JSON.stringify(latestPlan(state)));
+  plan[PLAN_KEY[mod]] = items;
+  return { from: await savePlan(plan), layer: false };
+}
+export function waterGoalNow() {
+  const { from, layer } = sourceFor('water');
+  if (layer) { const p = plannedFor(state, from); return p.waterGoal / 1000; }
+  return latestPlan(state).waterGoal;
+}
+export async function saveWaterGoal(liters) {
+  const { from, layer } = sourceFor('water');
+  if (layer) {
+    const id = layer.planId + ':water:manual';
+    const m = layer.modules.water;
+    const week = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, liters > 0 ? [id] : []]));
+    const L = layerCopy(layer, from, 'water', { templates: [...m.templates.filter(t => t.id !== id), { id, ml: Math.round(liters * 1000), note: '' }], week, exceptions: m.exceptions });
+    await commit([{ store: 'layers', put: L }], () => { state.layers.push(L); });
+    return L.from;
+  }
+  const plan = JSON.parse(JSON.stringify(latestPlan(state)));
+  plan.waterGoal = liters;
+  return savePlan(plan);
+}
+
+/* ---------- importação do planejamento (protocolo v1.0) ---------- */
+export function applyImport(layer) {
+  return commit([{ store: 'layers', put: layer }], () => { state.layers.push(layer); });
+}
+/* Encerra uma camada em uma data (o passado coberto por ela permanece igual). */
+export function endLayer(id, to) {
+  const l = state.layers.find(x => x.id === id);
+  if (!l) return Promise.resolve();
+  const next = { ...l, to };
+  return commit([{ store: 'layers', put: next }], () => { state.layers = state.layers.map(x => x.id === id ? next : x); });
+}
+export function removeLayer(id) {
+  return commit([{ store: 'layers', del: id }], () => { state.layers = state.layers.filter(l => l.id !== id); });
+}
+
+/* ---------- perfil, medidas e exercícios personalizados ---------- */
+export function saveProfile(patch) {
+  const profile = { ...state.profile, ...patch };
+  return commit([kvOp('profile', profile)], () => { state.profile = profile; });
+}
+export function saveMeasure(m) {
+  const rec = { ...m, id: m.id || uid() };
+  return commit([{ store: 'measures', put: rec }], () => { const i = state.measures.findIndex(x => x.id === rec.id); if (i >= 0) state.measures[i] = rec; else state.measures.push(rec); });
+}
+export function deleteMeasure(id) {
+  const old = state.measures.find(x => x.id === id);
+  return commit([{ store: 'measures', del: id }], () => { state.measures = state.measures.filter(x => x.id !== id); }).then(() => old);
+}
+export function saveCustomExercise(ex) {
+  const list = [...state.customExercises];
+  const rec = { ...ex, id: ex.id || 'HYB-PERS-' + uid().slice(0, 8).toUpperCase() };
+  const i = list.findIndex(x => x.id === rec.id);
+  if (i >= 0) list[i] = rec; else list.push(rec);
+  return commit([kvOp('customExercises', list)], () => { state.customExercises = list; }).then(() => rec);
 }
 
 /* ---------- corridas e musculação (histórico) ---------- */
@@ -179,8 +275,8 @@ export function toggleTraining(date, item, on) {
   const extra = [];
   if (on && !existing) {
     const rec = store === 'runs'
-      ? { id: uid(), date, title: item.title, km: null, sec: null, notes: '', link, plannedKm: item.km ?? null }
-      : { id: uid(), date, name: item.title, groups: [...(item.groups || [])], exercises: '', minutes: null, notes: '', link };
+      ? { id: uid(), date, title: item.title, type: item.type || null, km: null, sec: null, hr: null, rpe: null, notes: '', link, plannedKm: item.km ?? null, plannedPace: item.pace ?? null, quick: true }
+      : { id: uid(), date, name: item.title, groups: [...(item.groups || [])], exercises: '', log: null, minutes: null, notes: '', link, quick: true };
     extra.push({ op: { store, put: rec }, mem: () => list.push(rec) });
   }
   if (!on && existing && isEmptyRecord(store, existing)) {
@@ -188,11 +284,11 @@ export function toggleTraining(date, item, on) {
   }
   return setDone(date, item.id, on, extra).then(() => findLinked(state[store], date, item.id));
 }
-export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes : !r.exercises && !(r.minutes > 0) && !r.notes;
+export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes && r.hr == null && r.rpe == null : !r.exercises && !(r.minutes > 0) && !r.notes && !(r.log && r.log.some(e => e.sets.some(st => st.done || st.reps != null || st.load != null)));
 
 /* ---------- backup ---------- */
 export function exportData() {
-  return { app: 'performance-dashboard', version: 1, exportedAt: new Date().toISOString(), settings: state.settings, meta: state.meta, versions: state.versions, days: Object.values(state.days), runs: state.runs, strength: state.strength };
+  return { app: 'performance-dashboard', version: 2, exportedAt: new Date().toISOString(), settings: state.settings, meta: state.meta, profile: state.profile, customExercises: state.customExercises, versions: state.versions, days: Object.values(state.days), runs: state.runs, strength: state.strength, measures: state.measures, layers: state.layers };
 }
 export async function importData(data) {
   if (!data || data.app !== 'performance-dashboard' || !Array.isArray(data.versions)) throw new Error('Arquivo de backup inválido.');
@@ -200,6 +296,10 @@ export async function importData(data) {
   for (const d of data.days || []) if (d && d.date) ops.push({ store: 'days', put: d });
   for (const r of data.runs || []) if (r && r.id) ops.push({ store: 'runs', put: r });
   for (const s of data.strength || []) if (s && s.id) ops.push({ store: 'strength', put: s });
+  if (data.profile) ops.push(kvOp('profile', data.profile));
+  if (Array.isArray(data.customExercises)) ops.push(kvOp('customExercises', data.customExercises));
+  for (const m of data.measures || []) if (m && m.id) ops.push({ store: 'measures', put: m });
+  for (const l of data.layers || []) if (l && l.id) ops.push({ store: 'layers', put: l });
   await db.batch(ops);
   await reloadFrom();
 }

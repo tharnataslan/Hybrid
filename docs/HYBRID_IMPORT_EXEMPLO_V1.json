@@ -1,0 +1,151 @@
+{
+  "versao": "1.0",
+  "plano_id": "EXEMPLO-2027-01",
+  "revisao": 1,
+  "nome": "Exemplo estrutural — janeiro de 2027 (não é prescrição)",
+  "periodo": {
+    "inicio": "2027-01-01",
+    "fim": "2027-01-31"
+  },
+  "catalogos": {
+    "exercicios": "DEMONSTRACAO",
+    "taco": "DEMONSTRACAO"
+  },
+  "modulos": {
+    "musculacao": {
+      "modelos": [
+        {
+          "id": "treino_a",
+          "nome": "Treino A",
+          "exercicios": [
+            {
+              "id": "ex_a",
+              "exercicio_id": "EXERCICIO_EXEMPLO",
+              "series": [
+                {
+                  "id": "s1",
+                  "tipo": "aquecimento",
+                  "repeticoes_min": 8,
+                  "repeticoes_max": 10,
+                  "carga_kg": null
+                },
+                {
+                  "id": "s2",
+                  "tipo": "normal",
+                  "repeticoes_min": 8,
+                  "repeticoes_max": 12,
+                  "carga_kg": null
+                },
+                {
+                  "id": "s3",
+                  "tipo": "ate_falha",
+                  "repeticoes_min": 8,
+                  "repeticoes_max": 12,
+                  "carga_kg": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "semana": {
+        "seg": [
+          "treino_a"
+        ],
+        "ter": [],
+        "qua": [],
+        "qui": [],
+        "sex": [],
+        "sab": [],
+        "dom": []
+      },
+      "excecoes": {
+        "2027-01-11": []
+      }
+    },
+    "corrida": {
+      "modelos": [
+        {
+          "id": "corrida_a",
+          "nome": "Corrida exemplo",
+          "tipo": "intervalado",
+          "distancia_m": null,
+          "ritmo_s_km": null,
+          "blocos": [
+            {
+              "id": "b1",
+              "tipo": "trabalho",
+              "repeticoes": 2,
+              "distancia_m": null,
+              "duracao_s": 60,
+              "recuperacao": {
+                "distancia_m": null,
+                "duracao_s": 60
+              }
+            }
+          ]
+        }
+      ],
+      "semana": {
+        "seg": [],
+        "ter": [],
+        "qua": [
+          "corrida_a"
+        ],
+        "qui": [],
+        "sex": [],
+        "sab": [],
+        "dom": []
+      },
+      "excecoes": {}
+    },
+    "alimentacao": {
+      "modelos": [
+        {
+          "id": "ref_a",
+          "nome": "Refeição exemplo",
+          "horario": "12:00",
+          "alimentos": [
+            {
+              "id": "item_a",
+              "alimento_id": "TACO_EXEMPLO",
+              "quantidade_g": 100
+            }
+          ]
+        }
+      ],
+      "semana": {
+        "seg": [],
+        "ter": [
+          "ref_a"
+        ],
+        "qua": [],
+        "qui": [],
+        "sex": [],
+        "sab": [],
+        "dom": []
+      },
+      "excecoes": {}
+    },
+    "habitos": {
+      "modelos": [
+        {
+          "id": "hab_a",
+          "nome": "Organizar a rotina"
+        }
+      ],
+      "semana": {
+        "seg": [
+          "hab_a"
+        ],
+        "ter": [],
+        "qua": [],
+        "qui": [],
+        "sex": [],
+        "sab": [],
+        "dom": []
+      },
+      "excecoes": {}
+    }
+  }
+}

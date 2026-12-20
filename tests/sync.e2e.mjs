@@ -30,8 +30,8 @@ async function device() {
   return p;
 }
 const A = await device();
-await A.click('#ob button[type=submit]'); await A.waitForSelector('.seg');
-await A.goto(BASE + '#dash'); await A.waitForSelector('.hero');
+await A.click('[data-act=obmanual]'); await A.click('#ob button[type=submit]'); await A.waitForSelector('.today-h');
+await A.goto(BASE + '#dash'); await A.waitForSelector('.today-h');
 await A.locator('.task', { hasText: 'Almoço' }).locator('.check').click();
 await A.goto(BASE + '#ajustes'); await A.waitForTimeout(200);
 await A.fill('#cloud-form input[name=email]', 'a@b.co'); await A.fill('#cloud-form input[name=password]', '12345678');
@@ -40,16 +40,16 @@ assert.equal(rows.size, 3, 'plano, meta e dia de hoje');
 console.log('✓ aparelho A enviou', rows.size, 'registros');
 
 const B = await device();
-await B.waitForSelector('#ob');
+await B.waitForSelector('[data-act=obimport]');
 // B entra pela tela de ajustes mesmo sem rotina: simula usuário que já tem dados na nuvem
 await B.evaluate(() => { localStorage.setItem('pd_sync_on', '1'); localStorage.setItem('fake-ses', JSON.stringify({ user: { id: 'u1', email: 'a@b.co' } })); });
 await B.reload(); await B.waitForTimeout(1200);
-await B.goto(BASE + '#dash'); await B.waitForSelector('.hero');
+await B.goto(BASE + '#dash'); await B.waitForSelector('.today-h');
 assert.ok((await B.locator('.task', { hasText: 'Almoço' }).getAttribute('class')).includes('done'), 'B recebeu a marcação');
 console.log('✓ aparelho B recebeu o planejamento e a marcação');
 await B.locator('.task', { hasText: 'Jantar' }).locator('.check').click();
 await B.waitForTimeout(3500); // debounce de envio
-await A.reload(); await A.waitForTimeout(1200); await A.goto(BASE + '#dash'); await A.waitForSelector('.hero');
+await A.reload(); await A.waitForTimeout(1200); await A.goto(BASE + '#dash'); await A.waitForSelector('.today-h');
 assert.ok((await A.locator('.task', { hasText: 'Jantar' }).getAttribute('class')).includes('done'), 'A recebeu a marcação de B');
 console.log('✓ alteração de B chegou em A');
 await b.close();
