@@ -45,14 +45,14 @@ function importsList(t) {
 
 export function render() {
   const t = today();
-  return pageHead('Planejar', 'Importe o planejamento do Claude ou ajuste nas áreas de cada modalidade.')
+  return pageHead('Planejar')
     + `<button class="btn primary block lg" data-act="planimport">${icon('upload', 18)} Importar planejamento</button>`
     + calendar(t)
     + importsList(t)
     + card('Editar manualmente', `<div class="plist">
-        <button class="pi" data-act="goto" data-r="alimentacao"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>Refeições</b><span>Alimentos da TACO, horários e dias</span></span>${icon('right', 16)}</button>
-        <button class="pi" data-act="goto" data-r="musculacao"><span class="kind k-strength">${icon('dumb', 15)}</span><span class="pi-b"><b>Fichas de musculação</b><span>Exercícios, séries e dias</span></span>${icon('right', 16)}</button>
-        <button class="pi" data-act="goto" data-r="corridas"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>Corridas</b><span>Tipo, distância, ritmo-alvo e blocos</span></span>${icon('right', 16)}</button>
+        <button class="pi" data-act="goto" data-r="alimentacao"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>Refeições</b></span>${icon('right', 16)}</button>
+        <button class="pi" data-act="goto" data-r="musculacao"><span class="kind k-strength">${icon('dumb', 15)}</span><span class="pi-b"><b>Fichas de musculação</b></span>${icon('right', 16)}</button>
+        <button class="pi" data-act="goto" data-r="corridas"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>Corridas</b></span>${icon('right', 16)}</button>
         <button class="pi" data-act="goto" data-r="perfil"><span class="kind k-habit">${icon('habit', 15)}</span><span class="pi-b"><b>Hidratação e hábitos</b><span>No Perfil</span></span>${icon('right', 16)}</button>
       </div>`)
     + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`;
@@ -78,10 +78,10 @@ function openDay(d) {
 
 /* ---------- Importação em três etapas: selecionar, conferir, confirmar ---------- */
 let schemaCache = null;
-async function loadSchema() { if (!schemaCache) { const r = await fetch('/data/import-schema-v1.json'); if (!r.ok) throw new Error('Esquema indisponível'); schemaCache = await r.json(); } return schemaCache; }
+async function loadSchema() { if (!schemaCache) { const r = await fetch('/data/import-schema-v1.json'); if (!r.ok) throw new Error('Não foi possível verificar o arquivo agora.'); schemaCache = await r.json(); } return schemaCache; }
 
 export function openImport({ beforeApply, onDone } = {}) {
-  openSheet('Importar planejamento', `<p class="muted sm">Selecione o arquivo JSON gerado no Claude (protocolo Hybrid v1.0). Nada é gravado antes da sua confirmação.</p>
+  openSheet('Importar planejamento', `<p class="muted sm">Selecione o arquivo gerado no Claude. Nada é salvo antes da sua confirmação.</p>
     <label class="btn primary block lg filepick">${icon('file', 18)} Selecionar arquivo<input type="file" accept="application/json,.json" id="imp-file" hidden></label>
     <div id="imp-out"></div>`, {
     onOpen: () => {
@@ -93,7 +93,7 @@ export function openImport({ beforeApply, onDone } = {}) {
         try {
           if (file.size > MAX_BYTES) throw new Error(`Arquivo acima de ${MAX_BYTES / 1024 / 1024} MB.`);
           let data;
-          try { data = JSON.parse(await file.text()); } catch { throw new Error('O arquivo não é um JSON válido.'); }
+          try { data = JSON.parse(await file.text()); } catch { throw new Error('Formato de arquivo inválido.'); }
           const [schema, ex, taco] = await Promise.all([loadSchema(), loadExercises(), loadTaco()]);
           const res = analyzeImport(data, { schema, exercises: ex.byId, customExercises: state.customExercises, taco: taco.byId, state, today: today() });
           showPreview(res, { beforeApply, onDone });
@@ -107,7 +107,7 @@ export function openImport({ beforeApply, onDone } = {}) {
 function showPreview(res, { beforeApply, onDone }) {
   const list = (arr, cls) => arr.length ? `<ul class="imp-l ${cls}">${arr.map(x => `<li><b>${esc(x.where || fmtShort(x.date))}</b>: ${esc(x.msg)}</li>`).join('')}</ul>` : '';
   if (res.errors.length) {
-    $('#imp-out').innerHTML = `<div class="imp-err"><p><b>Não foi possível importar.</b> Corrija o arquivo e tente de novo. Nada foi gravado.</p>${list(res.errors.slice(0, 30), 'err')}${res.errors.length > 30 ? `<p class="muted sm">…e mais ${res.errors.length - 30} erro(s).</p>` : ''}</div>`;
+    $('#imp-out').innerHTML = `<div class="imp-err"><p><b>Não foi possível importar.</b> Nada foi salvo. Corrija o arquivo e tente de novo.</p>${list(res.errors.slice(0, 30), 'err')}${res.errors.length > 30 ? `<p class="muted sm">…e mais ${res.errors.length - 30} erro(s).</p>` : ''}</div>`;
     return;
   }
   const p = res.preview;
@@ -120,14 +120,14 @@ function showPreview(res, { beforeApply, onDone }) {
   }).join('');
   const html = `<div class="imp-prev">
     <h3>${esc(p.name)}</h3>
-    <p class="muted sm">${esc(p.planId)} · revisão ${p.rev}${p.replaces ? ` (substitui a revisão ${p.replaces})` : ''}</p>
+    <p class="muted sm">Revisão ${p.rev}${p.replaces ? ` (substitui a revisão ${p.replaces})` : ''}</p>
     <div class="kv"><span>Período do arquivo</span><b>${fmtShort(p.period.inicio)} a ${fmtShort(p.period.fim)}</b></div>
     <div class="kv"><span>Será aplicado</span><b>${fmtShort(p.from)} a ${fmtShort(p.to)} · ${p.days} dia${p.days === 1 ? '' : 's'}</b></div>
     <div class="imp-mods">${rows}</div>
     ${res.warnings.length ? `<p class="eyebrow">Avisos</p>${list(res.warnings, 'warn')}` : ''}
     ${res.conflicts.length ? `<p class="eyebrow">Preservado</p>${list(res.conflicts, 'warn')}` : ''}
-    <p class="muted xs">Histórico, registros realizados, medidas, objetivos e configurações não são alterados. Limite aplicado: ${MAX_DAYS} dias por arquivo.</p>
-    ${p.duplicate ? '<p class="notice soft">Este arquivo (mesma revisão e conteúdo) já foi importado. Nada a alterar.</p>' : `<button type="button" class="btn primary block lg" id="imp-ok">Confirmar importação</button>`}
+    <p class="muted xs">Histórico, registros, medidas, objetivos e configurações não são alterados. Limite: ${MAX_DAYS} dias por arquivo.</p>
+    ${p.duplicate ? '<p class="notice soft">Este arquivo já foi importado. Nada a alterar.</p>' : `<button type="button" class="btn primary block lg" id="imp-ok">Confirmar importação</button>`}
   </div>`;
   $('#imp-out').innerHTML = html;
   const ok = $('#imp-ok');
@@ -148,7 +148,7 @@ function openLayer(id) {
   if (!l) return;
   const t = today(), from = effectiveFrom(state, t);
   const futureOnly = l.from >= from;
-  openSheet(esc(l.name), `<div class="kv"><span>Plano</span><b>${esc(l.planId)} · rev. ${l.rev}</b></div>
+  openSheet(esc(l.name), `<div class="kv"><span>Revisão</span><b>${l.rev}</b></div>
     <div class="kv"><span>Período</span><b>${fmtShort(l.period.start)} a ${fmtShort(l.period.end)}</b></div>
     <div class="kv"><span>Aplicado</span><b>${fmtShort(l.from)} a ${fmtShort(l.to)}</b></div>
     <div class="kv"><span>Importado em</span><b>${new Date(l.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>

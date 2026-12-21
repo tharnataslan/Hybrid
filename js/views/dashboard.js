@@ -107,7 +107,7 @@ export function render() {
   const rec = state.days[t];
   const lastV = state.versions[state.versions.length - 1];
   const banner = isToday && rec && !rec.custom && lastV && lastV.from > t && dayDiffersFromPlanned(rec, plannedFor({ ...state, days: {}, versions: withNewVersion(state.versions, t, latestPlan(state)) }, t))
-    ? `<div class="notice">${icon('refresh', 16)}<span>Sua rotina foi alterada e vale a partir de amanhã.</span><button class="linkbtn" data-act="applytoday">Aplicar hoje também</button></div>` : '';
+    ? `<div class="notice">${icon('refresh', 16)}<span>Rotina alterada a partir de amanhã.</span><button class="linkbtn" data-act="applytoday">Aplicar hoje também</button></div>` : '';
 
   const nothing = !v.items.length && !(v.waterGoal > 0);
   return `
@@ -124,8 +124,8 @@ export function render() {
     <div class="pbar"><i style="width:${(p || 0) * 100}%"></i></div>
   </div>`}
   ${banner}
-  ${!editable ? `<div class="notice soft">${icon('calendar', 16)}<span>Dia futuro: a marcação fica disponível no próprio dia.</span></div>` : ''}
-  ${nothing ? `<section class="card"><div class="empty"><div class="empty-i">${icon('calendar', 22)}</div><b>Nada planejado para ${isToday ? 'hoje' : 'este dia'}</b><p>Importe ou monte seu planejamento em Planejar.</p><button class="btn soft" data-act="goplan">Abrir Planejar</button></div></section>` : ''}
+  ${!editable ? `<div class="notice soft">${icon('calendar', 16)}<span>Dia futuro: marque no próprio dia.</span></div>` : ''}
+  ${nothing ? `<section class="card"><div class="empty"><div class="empty-i">${icon('calendar', 22)}</div><b>Nada planejado para ${isToday ? 'hoje' : 'este dia'}</b><button class="btn soft" data-act="goplan">Abrir Planejar</button></div></section>` : ''}
   ${section('meal', by('meal'), v, editable)}
   ${section('strength', by('strength'), v, editable)}
   ${section('run', by('run'), v, editable)}
@@ -148,7 +148,7 @@ on({
     if (it.kind === 'run' || it.kind === 'strength') {
       const rec = await toggleTraining(s, it, turnOn);
       if (turnOn) toast(`${it.title} concluído`, { undo, action: { label: 'Detalhar', fn: () => openDetail(s, it) } });
-      else toast(rec ? 'Desmarcado · os dados informados foram mantidos no histórico' : 'Desmarcado', { undo });
+      else toast(rec ? 'Desmarcado · dados mantidos no histórico' : 'Desmarcado', { undo });
     } else {
       await setDone(s, id, turnOn);
       toast(turnOn ? `${it.title} concluído` : 'Desmarcado', { undo });

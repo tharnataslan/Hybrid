@@ -21,7 +21,7 @@ export function blockText(b) {
 
 /* ---------- busca de exercícios (embutida em folhas) ---------- */
 export function exSearchHTML(key = 'exs') {
-  return `<div class="exsearch" id="${key}"><div class="search-in">${icon('search', 16)}<input type="search" placeholder="Buscar exercício pelo nome" autocomplete="off" data-exq></div><div class="exs-res" data-exres></div></div>`;
+  return `<div class="exsearch" id="${key}"><div class="search-in">${icon('search', 16)}<input type="search" placeholder="Buscar exercício" autocomplete="off" data-exq></div><div class="exs-res" data-exres></div></div>`;
 }
 export function wireExSearch(root, onPick) {
   const q = $('[data-exq]', root), res = $('[data-exres]', root);
@@ -220,7 +220,7 @@ export function openWaterAmount(date) {
 export function editWaterSettings() {
   const g = waterGoalNow();
   const btns = (state.settings.waterButtons && state.settings.waterButtons.length ? state.settings.waterButtons : [250, 500]).join(', ');
-  openSheet('Hidratação', `${field('Meta diária (litros)', inp('goal', g ? num(g, 2) : '', 'inputmode="decimal" placeholder="ex.: 3,5"'), 'Definida por você. Use 0 para não acompanhar.')}
+  openSheet('Hidratação', `${field('Meta diária (litros)', inp('goal', g ? num(g, 2) : '', 'inputmode="decimal" placeholder="ex.: 3,5"'), 'Use 0 para não acompanhar.')}
     ${field('Botões rápidos (ml)', inp('btns', btns, 'inputmode="numeric" placeholder="ex.: 250, 500"'), 'Até 3 valores, separados por vírgula.')}`, {
     onSubmit: async (f, fd) => {
       const v = parseNum(fd.get('goal'));
@@ -228,7 +228,7 @@ export function editWaterSettings() {
       const b = String(fd.get('btns') || '').split(/[,;\s]+/).filter(Boolean).map(Number);
       if (!b.length || b.length > 3 || b.some(x => !Number.isInteger(x) || x <= 0 || x > 3000)) return 'Botões: de 1 a 3 valores inteiros entre 1 e 3000 ml.';
       await saveSettings({ waterButtons: b });
-      if (Math.abs(v - g) > 1e-9) { const from = await saveWaterGoal(v); toast(`Meta de ${num(v, 2)} L · vale a partir de ${from === today() ? 'hoje' : fmtShort(from)}`); }
+      if (Math.abs(v - g) > 1e-9) { const from = await saveWaterGoal(v); toast(`Meta de ${num(v, 2)} L a partir de ${from === today() ? 'hoje' : fmtShort(from)}`); }
       else toast('Hidratação atualizada');
     },
   });

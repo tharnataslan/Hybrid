@@ -46,8 +46,8 @@ function meals() {
   return `<div class="daynav"><button class="icon-btn" data-act="mweek" data-d="-7" aria-label="Semana anterior">${icon('left', 20)}</button><b>${dayLabel(d, t)}</b><button class="icon-btn" data-act="mweek" data-d="7" aria-label="Próxima semana">${icon('right', 20)}</button></div>
     <div class="wstrip">${week.map(x => `<button class="${x === d ? 'on' : ''}${x === t ? ' now' : ''}" data-act="mday" data-d="${x}" aria-label="${esc(fmtFull(x))}"><span>${WD_LETTER[weekday(x)]}</span><b>${+x.slice(8)}</b></button>`).join('')}</div>
     <section class="card ecard msum">${dayTotals(items)}</section>
-    ${items.length ? `<section class="card ecard"><div class="row sp"><b>Aderência às refeições</b>${future ? '<span class="muted sm">dia futuro</span>' : `<b class="acc">${done} de ${items.length}</b>`}</div>${future ? '' : bar(done / items.length * 100)}<p class="muted sm">${future ? 'Marque as refeições no Hoje, no dia.' : 'Refeições marcadas como feitas'}</p></section>` : ''}
-    <div class="sec-h"><h2>Refeições planejadas</h2><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>
+    ${items.length ? `<section class="card ecard"><div class="row sp"><b>Aderência às refeições</b>${future ? '<span class="muted sm">dia futuro</span>' : `<b class="acc">${done} de ${items.length}</b>`}</div>${future ? '<p class="muted sm">Marque as refeições no Hoje, no próprio dia.</p>' : bar(done / items.length * 100)}</section>` : ''}
+    <div class="sec-h"><h2>Refeições</h2><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>
     <section class="card ecard mlist">${items.map(i => `<button class="mrow" data-act="${mealAction(d, t, tpl.has(i.id))}" data-id="${esc(i.id)}" data-d="${d}"><span class="mrow-b"><b>${esc(i.title)}</b><span>${[i.time, i.foods && i.foods.length ? plural(i.foods.length, 'alimento', 'alimentos') : 'sem alimentos'].filter(Boolean).map(esc).join(' / ')}</span></span>${status(i)}${icon('right', 18)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada para este dia.</p>'}</section>`;
 }
 
@@ -58,8 +58,8 @@ function planList() {
   if (!ready && list.some(m => m.foods.length)) loadTaco().then(rr).catch(() => {});
   const kcal = m => { if (!ready || !m.foods.length) return ''; const { totals } = nutrientTotals(m.foods); const e = totals.energia_kcal; return e.any ? `${num(e.value, 0)}${e.partial ? '*' : ''} kcal` : ''; };
   return `<div class="sec-h"><button class="tlink" data-act="mplan">${icon('left', 15, 2.2)} Dia</button><button class="tlink" data-act="meal" data-id="">${icon('plus', 15, 2.2)} Refeição</button></div>`
-    + card('Plano de refeições', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Edições valem a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(m => `<button class="pi${m.active ? '' : ' off'}" data-act="meal" data-id="${esc(m.id)}"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>${esc(m.name)} <span class="muted">${esc(m.time)}</span></b><span>${[m.foods.length ? plural(m.foods.length, 'alimento', 'alimentos') : (m.desc || 'sem alimentos'), kcal(m), m.active ? daysLabel(m.days) : 'desativada'].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada.</p>'}</div>`,
-    { sub: 'Todas as refeições recorrentes · * = total parcial' });
+    + card('Plano de refeições', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Alterações a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(m => `<button class="pi${m.active ? '' : ' off'}" data-act="meal" data-id="${esc(m.id)}"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>${esc(m.name)} <span class="muted">${esc(m.time)}</span></b><span>${[m.foods.length ? plural(m.foods.length, 'alimento', 'alimentos') : (m.desc || 'sem alimentos'), kcal(m), m.active ? daysLabel(m.days) : 'desativada'].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma refeição planejada.</p>'}</div>`,
+    { sub: '* total parcial' });
 }
 
 function adherence() {
@@ -77,8 +77,8 @@ function adherence() {
   const dv = days.map(x => { if (!isTracked(state, x, t)) return null; const s = dayStats(dayView(state, x)); return s.meals.planned ? Math.round(s.meals.done / s.meals.planned * 100) : null; });
   const W = lastWeeks(t, 8), M = lastMonths(t, 6);
   const recent = days.slice().reverse().filter(x => isTracked(state, x, t)).map(x => { const v = dayView(state, x), ms = v.items.filter(i => i.kind === 'meal'); if (!ms.length) return ''; const notes = ms.filter(m => v.notes && v.notes[m.id]).map(m => `${m.title}: ${v.notes[m.id]}`); return `<div class="kv"><span>${esc(fmtFull(x))}${notes.length ? `<br><small class="muted">${esc(notes.join(' · '))}</small>` : ''}</span><b>${ms.filter(m => v.done[m.id]).length}/${ms.length}</b></div>`; }).join('');
-  if (!rows.length) return card('Aderência', empty('Começa com o uso', 'Marque as refeições no Hoje e a aderência aparece aqui.'));
-  return `<div class="kpis">${stat('Aderência semanal', rw ?? '–', rw == null ? '' : '%', 'refeições cumpridas nesta semana')}${stat('30 dias', rate(rs(addDays(t, -29), t)) ?? '–', '%', 'média')}</div>`
+  if (!rows.length) return card('Aderência', empty('Sem dados de aderência', 'Marque as refeições no Hoje.'));
+  return `<div class="kpis">${stat('Aderência semanal', rw ?? '–', rw == null ? '' : '%', 'nesta semana')}${stat('30 dias', rate(rs(addDays(t, -29), t)) ?? '–', '%', 'média')}</div>`
     + card('Por refeição', hbars(rows, 100), { sub: 'Últimos 30 dias' })
     + card('Dias recentes', recent || '<p class="muted sm">Sem registros.</p>', { sub: 'Cumpridas / planejadas' })
     + `<details class="card more"><summary>Aderência diária e mensal</summary>
@@ -93,7 +93,7 @@ function bank() {
   if (!ready) { loadTaco().then(rr).catch(() => {}); return card('', '<p class="muted sm">Carregando a TACO…</p>'); }
   const hits = view.q.trim() ? searchFoods(view.q, 60) : [];
   return card('Banco alimentar', `<div class="search-in">${icon('search', 16)}<input type="search" placeholder="Buscar alimento (ex.: arroz cozido)" value="${esc(view.q)}" data-act="input:foodq" id="foodq" autocomplete="off"></div>
-    <p class="muted xs">${ready.list.length} alimentos · ${esc(ready.id)} · valores por 100 g da parte comestível</p>
+    <p class="muted xs">${ready.list.length} alimentos · valores por 100 g da parte comestível</p>
     <div class="plist lib">${hits.map(a => `<button class="pi" data-act="food" data-id="${a.id}"><span class="pi-b"><b>${esc(a.nome)}</b><span>${esc(a.categoria)} · ${a.nutrientes_por_100g.energia_kcal ?? '–'} kcal · ${a.valores_fonte.proteina_g} g prot.</span></span>${icon('right', 16)}</button>`).join('') || (view.q.trim() ? '<p class="muted sm">Nenhum alimento encontrado.</p>' : '')}</div>
     <p class="muted xs cite">${esc(TACO_CITATION)} Tabela 1.</p>`, { cls: 'list' });
 }
@@ -107,7 +107,7 @@ function openFood(id) {
     const shown = a.nutrientes_por_100g[k] == null ? (STATUS_LABEL[st] || '–') : a.valores_fonte[k];
     return `<div class="kv"><span>${NUT_LABEL[k] || k}</span><b>${esc(shown)}</b></div>`;
   }).join('');
-  openSheet(esc(a.nome), `<p class="muted sm">${esc(a.categoria)} · TACO nº ${a.codigo_taco} · ${a.id}</p><p class="eyebrow">Por 100 g da parte comestível</p>${rows}<p class="muted xs">Carboidratos incluem a fibra alimentar. Tr, NA e valores não analisados não equivalem a zero.</p><p class="muted xs">${esc(TACO_CITATION)}</p>`);
+  openSheet(esc(a.nome), `<p class="muted sm">${esc(a.categoria)} · TACO nº ${a.codigo_taco}</p><p class="eyebrow">Por 100 g da parte comestível</p>${rows}<p class="muted xs">Carboidratos incluem a fibra alimentar. Tr, NA e valores não analisados não equivalem a zero.</p><p class="muted xs">${esc(TACO_CITATION)}</p>`);
 }
 
 export function render() {

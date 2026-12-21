@@ -16,14 +16,14 @@ const plannedKmIn = (from, to) => range(from, to).reduce((s, d) => s + dayView(s
 function plan() {
   const list = templatesFor('run');
   const src = sourceFor('run');
-  return card('Corridas planejadas', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Edições valem a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(r => `<button class="pi" data-act="runplan" data-id="${esc(r.id)}"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>${esc(r.title || RUN_TYPES[r.type] || 'Corrida')}</b><span>${[!r.type ? 'tipo não definido' : r.title && r.title !== RUN_TYPES[r.type] ? RUN_TYPES[r.type] : '', daysLabel(r.days), r.km ? num(r.km, 2) + ' km' : '', r.pace ? fmtPace(r.pace) + '/km' : '', r.blocks.length ? r.blocks.length + ' bloco' + (r.blocks.length > 1 ? 's' : '') : ''].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma corrida no planejamento.</p>'}</div>`,
+  return card('Corridas', `${src.layer ? `<p class="muted sm src">${icon('file', 13)} Do planejamento importado “${esc(src.layer.name)}”. Alterações a partir de ${fmtShort(src.from)}.</p>` : ''}<div class="plist">${list.map(r => `<button class="pi" data-act="runplan" data-id="${esc(r.id)}"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>${esc(r.title || RUN_TYPES[r.type] || 'Corrida')}</b><span>${[!r.type ? 'tipo não definido' : r.title && r.title !== RUN_TYPES[r.type] ? RUN_TYPES[r.type] : '', daysLabel(r.days), r.km ? num(r.km, 2) + ' km' : '', r.pace ? fmtPace(r.pace) + '/km' : '', r.blocks.length ? r.blocks.length + ' bloco' + (r.blocks.length > 1 ? 's' : '') : ''].filter(Boolean).map(esc).join(' · ')}</span></span>${icon('right', 16)}</button>`).join('') || '<p class="muted sm">Nenhuma corrida no planejamento.</p>'}</div>`,
     { action: `<button class="btn soft sm" data-act="runplan" data-id="">${icon('plus', 14)} Corrida</button>` })
     + `<button type="button" class="btn ghost block" data-act="garmin">${icon('upload', 15)} Enviar corridas para Garmin</button>`;
 }
 
 function history() {
   const all = [...state.runs].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-  if (!all.length) return card('', empty('Nenhuma corrida registrada', 'Conclua uma corrida no Hoje ou registre uma corrida extra.', 'run', `<button class="btn soft" data-act="newrun">${icon('plus', 15)} Registrar corrida</button>`));
+  if (!all.length) return card('', empty('Nenhuma corrida registrada', 'Conclua uma corrida no Hoje ou registre uma corrida.', 'run', `<button class="btn soft" data-act="newrun">${icon('plus', 15)} Registrar corrida</button>`));
   const groups = {};
   all.forEach(r => (groups[monthKey(r.date)] ||= []).push(r));
   return card('Registros', Object.entries(groups).map(([k, rs]) => `<div class="hgroup"><div class="hgroup-h"><span>${fmtMonthLong(k)}</span><span class="muted sm">${num(kmOf(rs))} km · ${rs.length}</span></div>
@@ -47,7 +47,7 @@ function evolution() {
       ${stat('Corridas', runsIn(state, ws, we).length, '', 'nesta semana')}
     </div>`
     + card('Km semanais', columns({ values: W.map(w => +kmOf(runsIn(state, w.from, w.to)).toFixed(1)), labels: W.map(w => fmtShort(w.from)), fmt: x => num(x) + ' km', labelEvery: 2 }), { sub: 'Distância registrada · 8 semanas' })
-    + card('Evolução do ritmo', paced.length >= 2 ? line({ values: paced.map(paceOf), labels: paced.map(r => fmtShort(r.date)), fmt: x => fmtPace(x) + ' /km', invert: true, yFmt: fmtPace }) : empty('Poucos dados', 'Registre ao menos 2 corridas com distância e tempo.'), { sub: 'Ritmo calculado (distância e tempo informados)' })
+    + card('Evolução do ritmo', paced.length >= 2 ? line({ values: paced.map(paceOf), labels: paced.map(r => fmtShort(r.date)), fmt: x => fmtPace(x) + ' /km', invert: true, yFmt: fmtPace }) : empty('Poucos dados', 'Registre ao menos 2 corridas com distância e tempo.'), { sub: 'Calculado com distância e tempo informados' })
     + card('Planejado × realizado', vsRows, { sub: 'Últimas 4 semanas' });
 }
 
@@ -61,7 +61,7 @@ export function render() {
 on({
   rtab: el => { view.tab = el.dataset.k; rr(); },
   // Integração Garmin opcional: carregada só ao tocar; falha aqui não afeta o restante do app.
-  garmin: () => import('../garmin/ui.js').then(m => m.openGarmin()).catch(() => toast('Envio para Garmin indisponível agora (sem conexão?).', { kind: 'err' })),
+  garmin: () => import('../garmin/ui.js').then(m => m.openGarmin()).catch(() => toast('Envio para Garmin indisponível. Verifique a conexão.', { kind: 'err' })),
   runplan: el => editRun(el.dataset.id),
   newrun: () => openRunForm(null),
   editrun: el => { const r = state.runs.find(x => x.id === el.dataset.id); if (r) openRunForm(r); },

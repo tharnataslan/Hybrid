@@ -25,7 +25,7 @@ async function commitTemplates(mod, mutate, msg) {
   const items = templatesFor(mod);
   mutate(items);
   const r = await saveTemplates(mod, items);
-  toast(`${msg} · vale a partir de ${r.from === today() ? 'hoje' : fmtShort(r.from)}${r.layer ? ' (no planejamento importado)' : ''}`);
+  toast(`${msg} · a partir de ${r.from === today() ? 'hoje' : fmtShort(r.from)}${r.layer ? ' (no planejamento importado)' : ''}`);
 }
 const delIcon = id => id ? `<button type="button" class="icon-btn danger" id="del-item" aria-label="Excluir">${icon('trash', 19)}</button>` : '';
 const delBtn = id => id ? `<button type="button" class="btn ghost danger" id="del-item">Excluir</button>` : '';
@@ -33,7 +33,7 @@ function bindDelete(mod, id, label) {
   const b = $('#del-item');
   if (!b) return;
   b.onclick = async () => {
-    const ok = await confirmSheet(`Excluir ${label}?`, 'Sai do planejamento dos próximos dias. O histórico já registrado não é alterado.', 'Excluir', true);
+    const ok = await confirmSheet(`Excluir ${label}?`, 'Sai dos próximos dias do planejamento. O histórico é mantido.', 'Excluir', true);
     if (ok) await commitTemplates(mod, list => { const i = list.findIndex(x => x.id === id); if (i >= 0) list.splice(i, 1); }, 'Planejamento atualizado');
   };
 }
@@ -148,8 +148,7 @@ export function editCustomExercise(ex = null) {
     ${field('Nome', inp('name', e.name, 'maxlength="100" required'))}
     ${field('Músculo principal', inp('muscle', e.muscle, 'maxlength="60" placeholder="ex.: Quadríceps" list="musc-list"'))}
     <datalist id="musc-list">${['Peitorais', 'Grande dorsal', 'Deltoide lateral', 'Bíceps braquial', 'Tríceps braquial', 'Quadríceps', 'Isquiotibiais', 'Glúteo máximo', 'Gastrocnêmio', 'Reto abdominal'].map(m => `<option>${m}</option>`).join('')}</datalist>
-    ${field('Equipamento', inp('equipment', (e.equipment || []).join(', '), 'maxlength="100" placeholder="ex.: Máquina"'))}
-    ${ex ? `<p class="muted sm">ID: ${esc(e.id)} (estável, usado pelo planejamento importado)</p>` : ''}`, {
+    ${field('Equipamento', inp('equipment', (e.equipment || []).join(', '), 'maxlength="100" placeholder="ex.: Máquina"'))}`, {
     onSubmit: async (f, fd) => {
       const name = String(fd.get('name') || '').trim();
       if (!name) return 'Informe o nome.';
@@ -181,7 +180,7 @@ function runBars(blocks) {
   const { seq, total } = runSequence(blocks);
   if (!total) return '<p class="muted sm">Sem etapas: vale a distância e o ritmo gerais.</p>';
   return `<div class="rbars" aria-hidden="true">${seq.map(t => t === null ? '<span class="rbars-gap">…</span>' : `<i class="b-${t}"></i>`).join('')}</div>
-    <p class="muted sm">${total > 24 ? `Sequência esquemática compactada: 24 de ${total} etapas (início e fim). Consulte a lista completa abaixo.` : 'Sequência esquemática das etapas'}</p>`;
+    <p class="muted sm">${total > 24 ? `Resumo: 24 de ${total} etapas (início e fim). Lista completa abaixo.` : 'Sequência das etapas'}</p>`;
 }
 export function blockDistanceM(blocks) {
   if (!blocks.length || !blocks.every(b => b.distM > 0 && (b.reps === 1 || !b.rec || b.rec.distM > 0))) return null;
@@ -237,7 +236,7 @@ export function editRun(id) {
     <section class="ecard nrow"><div class="row sp"><b>Notas do treino</b><button type="button" class="tlink" data-notes>${ui.notes ? 'Fechar' : 'Editar ›'}</button></div>
       <textarea name="notes" rows="3" maxlength="1000" placeholder="Opcional" ${ui.notes ? '' : 'hidden'}>${esc(r.notes || '')}</textarea>${!ui.notes && r.notes ? `<p class="muted sm clamp">${esc(r.notes)}</p>` : ''}</section>
     <div class="sec-h"><h2>Etapas</h2>${blocks.length > 1 ? `<button type="button" class="tlink" data-reorder>${ui.reorder ? 'Concluir' : 'Reordenar'}</button>` : ''}</div>
-    <section class="ecard steps">${blocks.map(stepRow).join('') || '<p class="muted sm">Nenhuma etapa. Opcional, para treinos estruturados.</p>'}</section>
+    <section class="ecard steps">${blocks.map(stepRow).join('') || '<p class="muted sm">Nenhuma etapa (opcional).</p>'}</section>
     ${ui.reorder ? '' : `<div class="grid2 addrow"><button type="button" class="btn addbtn lg" data-addstep>${icon('plus', 16, 2.2)} Etapa</button><button type="button" class="btn addbtn lg" data-addrep>${icon('plus', 16, 2.2)} Repetição</button></div>`}`;
   // ----- subtela da etapa -----
   const seg = (name, cur, opts) => `<div class="seg2" role="group">${opts.map(([k, l]) => `<button type="button" data-${name}="${k}" class="${cur === k ? 'on' : ''}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
@@ -371,7 +370,7 @@ export function editRun(id) {
 export function mealSummaryHTML(foods, { big = true } = {}) {
   if (!tacoReady()) return '<p class="muted sm">Carregando a TACO…</p>';
   const withQty = foods.filter(x => x.g > 0);
-  if (!withQty.length) return `<span class="lbl">Resumo planejado</span><b class="big">— kcal</b><p class="muted sm">Adicione alimentos com quantidade para calcular pela TACO.</p>`;
+  if (!withQty.length) return `<span class="lbl">Resumo planejado</span><b class="big">— kcal</b><p class="muted sm">Adicione alimentos com quantidade.</p>`;
   const { totals, unknown } = nutrientTotals(foods);
   const v = (k, d) => totals[k].any ? num(totals[k].value, d) : '—';
   const partial = ['energia_kcal', 'carboidratos_g', 'proteina_g', 'lipidios_g'].some(k => totals[k].partial);
@@ -430,7 +429,7 @@ export function editMeal(id) {
   const draft = trackDraft(readBack, () => m);
   openSheet(id ? 'Editar refeição' : 'Nova refeição', body(), {
     screen: true, submitLabel: 'Salvar refeição', secondary: delIcon(id), isDirty: draft.changed,
-    onOpen: f => { draft.start(f); wire(f); bindDelete('meal', id, 'refeição'); loadTaco().then(() => { if (f.isConnected) { readBack(f); rerender(f); } }).catch(() => { const s = $('#msum', f); if (s) s.innerHTML = '<p class="form-err">Catálogo TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
+    onOpen: f => { draft.start(f); wire(f); bindDelete('meal', id, 'refeição'); loadTaco().then(() => { if (f.isConnected) { readBack(f); rerender(f); } }).catch(() => { const s = $('#msum', f); if (s) s.innerHTML = '<p class="form-err">TACO indisponível offline. Abra o app com internet uma vez.</p>'; }); },
     onSubmit: async f => {
       readBack(f);
       const name = m.name.trim();
@@ -476,7 +475,7 @@ export function editDay(date) {
         : field('Detalhe', `<input data-k="detail" value="${esc(it.detail || '')}">`)}</div>
       ${it.kind === 'meal' ? field('Observação', `<textarea data-k="desc" rows="2" maxlength="1000">${esc(it.desc || '')}</textarea>`) : ''}
     </div>`;
-  const body = () => `<p class="muted sm">Mudanças valem <b>somente para ${esc(fmtFull(date))}</b>. O planejamento e os outros dias não são alterados.</p>
+  const body = () => `<p class="muted sm">Alterações <b>somente para ${esc(fmtFull(date))}</b>. O planejamento e os outros dias não mudam.</p>
     <div id="de-list">${items.map(row).join('') || '<p class="muted">Nenhuma atividade neste dia.</p>'}</div>
     <div class="de-add">${['meal', 'strength', 'run', 'habit'].map(k => `<button type="button" class="btn soft sm" data-add="${k}">${icon('plus', 14)} ${KIND_NAME[k]}</button>`).join('')}</div>
     ${field('Meta de água neste dia (litros)', `<input name="water" inputmode="decimal" value="${water ? num(water / 1000, 2) : '0'}">`)}`;
