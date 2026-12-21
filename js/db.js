@@ -35,11 +35,59 @@ const lsKey = s => 'pd_' + s;
 function lsRead(s) { try { return JSON.parse(localStorage.getItem(lsKey(s)) || '{}'); } catch { return {}; } }
 function lsWrite(s, obj) { localStorage.setItem(lsKey(s), JSON.stringify(obj)); }
 
+/* O Safari (sobretudo no iPhone) pode fechar a conexão IndexedDB quando o app vai
+   para o segundo plano ou fica ocioso; usar a conexão antiga gera "The database
+   connection is closing". Por isso a conexão é reaberta sob demanda e uma
+   transação que falhe por conexão fechada é repetida uma vez. */
+let opening = null;
+
+function attach(d) {
+  d.onversionchange = () => { d.close(); if (db === d) db = null; location.reload(); };
+  d.onclose = () => { if (db === d) db = null; }; // fechada pelo navegador
+  return d;
+}
+
+function connection() {
+  if (db) return Promise.resolve(db);
+  return opening ||= openIDB().then(d => (db = attach(d))).finally(() => { opening = null; });
+}
+
+export const isClosedError = e => !!e && (e.name === 'InvalidStateError' || /clos|lost/i.test(String(e.message || '')));
+
+/* Executa fn(conexão); se a conexão estiver fechada, reabre e repete uma vez. */
+async function withDB(fn) {
+  for (let attempt = 0; ; attempt++) {
+    const d = await connection();
+    try { return await fn(d); }
+    catch (e) {
+      if (attempt > 0 || !isClosedError(e)) throw e;
+      if (db === d) db = null;
+      try { d.close(); } catch { /* já fechada */ }
+    }
+  }
+}
+
+/* Ao voltar do segundo plano, verifica se a conexão continua utilizável. */
+function revalidate() {
+  if (mode !== 'idb' || !db) return;
+  try { db.transaction(OUTBOX).abort(); }
+  catch (e) { if (isClosedError(e)) { db = null; connection().catch(() => {}); } }
+}
+let watching = false;
+function watchLifecycle() {
+  if (watching || !globalThis.addEventListener) return;
+  watching = true;
+  globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'visible') revalidate(); });
+  globalThis.addEventListener('pageshow', revalidate);
+  globalThis.addEventListener('focus', revalidate);
+}
+
 export async function open() {
   try {
-    db = await openIDB();
-    db.onversionchange = () => { db.close(); location.reload(); };
+    db = null;
+    await connection();
     mode = 'idb';
+    watchLifecycle();
   } catch (e) {
     try { localStorage.setItem('pd_probe', '1'); localStorage.removeItem('pd_probe'); mode = 'local'; }
     catch { mode = 'memory'; }
@@ -53,7 +101,7 @@ export const storageMode = () => mode;
 const keyOf = (store, v) => v[store === OUTBOX ? 'k' : STORES[store]];
 
 export async function getAll(store) {
-  if (mode === 'idb') return reqP(db.transaction(store).objectStore(store).getAll());
+  if (mode === 'idb') return withDB(d => reqP(d.transaction(store).objectStore(store).getAll()));
   const src = mode === 'local' ? lsRead(store) : (mem[store] || {});
   return Object.values(src);
 }
@@ -73,8 +121,8 @@ export async function batch(ops, { track = true } = {}) {
   }
   if (mode === 'idb') {
     const names = [...new Set(full.map(o => o.store))];
-    await new Promise((res, rej) => {
-      const tx = db.transaction(names, 'readwrite');
+    await withDB(d => new Promise((res, rej) => {
+      const tx = d.transaction(names, 'readwrite');
       for (const o of full) {
         const st = tx.objectStore(o.store);
         if (o.put) st.put(o.put); else st.delete(o.del);
@@ -82,7 +130,7 @@ export async function batch(ops, { track = true } = {}) {
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error || new Error('Falha ao gravar'));
       tx.onabort = () => rej(tx.error || new Error('Gravação cancelada (armazenamento cheio?)'));
-    });
+    }));
     return;
   }
   const touched = {};
@@ -108,6 +156,6 @@ export async function clearOutbox(entries) {
 export async function clearAll() {
   const names = [...Object.keys(STORES), OUTBOX];
   if (mode === 'idb') {
-    await new Promise((res, rej) => { const tx = db.transaction(names, 'readwrite'); names.forEach(n => tx.objectStore(n).clear()); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    await withDB(d => new Promise((res, rej) => { const tx = d.transaction(names, 'readwrite'); names.forEach(n => tx.objectStore(n).clear()); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }));
   } else names.forEach(n => mode === 'local' ? localStorage.removeItem(lsKey(n)) : delete mem[n]);
 }
