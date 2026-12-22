@@ -1,7 +1,7 @@
 /* Sincronização OPCIONAL com Supabase. O app funciona 100% sem ela.
-   Modelo: cada registro local (kv, days, runs, strength) vira uma linha em
+   Modelo: cada registro local (kv, days, runs, strength, measures, layers) vira uma linha em
    public.pp_records (jsonb). Regra de conflito: vence a alteração mais recente
-   (por registro). Execute supabase/schema.sql uma vez no projeto. */
+   (por registro). Execute supabase/schema.sql no projeto (de novo quando ele mudar). */
 import * as db from './db.js';
 import { state, reloadFrom, subscribe } from './store.js';
 
@@ -34,9 +34,13 @@ async function client() {
   return clientPending;
 }
 const lastKey = () => 'pd_sync_last_' + sync.user.id;
+/* Tipos aceitos por bancos criados com o schema.sql antigo e os incluídos depois. */
+const LATER_STORES = ['measures', 'layers'];
+const isOldSchema = e => (e && e.code) === '23514' || /pp_records_store_check/i.test((e && e.message) || '');
+const OLD_SCHEMA = 'Treinos e dias sincronizados. Planejamentos importados e medidas aguardam a atualização do banco no Supabase (passo a passo no README).';
 const friendly = e => {
   const m = (e && (e.message || e.error_description)) || String(e);
-  if (/pp_records|42P01|PGRST205|does not exist|schema cache/i.test(m)) return 'Tabela de sincronização não encontrada. Execute supabase/schema.sql no seu projeto Supabase.';
+  if (/42P01|PGRST205/.test((e && e.code) || '') || /does not exist|schema cache/i.test(m)) return 'Tabela de sincronização não encontrada. Execute supabase/schema.sql no seu projeto Supabase.';
   if (/invalid login/i.test(m)) return 'E-mail ou senha incorretos.';
   if (/already registered/i.test(m)) return 'Este e-mail já está cadastrado.';
   if (/fetch|network|load failed/i.test(m)) return 'Sem conexão com o servidor.';
@@ -118,20 +122,28 @@ export async function syncNow() {
       await reloadFrom();
     }
     // 2) PUSH: pendências locais
-    const out = await db.outbox();
-    for (let i = 0; i < out.length; i += 200) {
-      const chunk = out.slice(i, i + 200);
-      const payload = [];
-      for (const e of chunk) {
-        const rec = e.deleted ? null : localRecord(e.store, e.id);
-        payload.push({ user_id: sync.user.id, store: e.store, id: String(e.id), data: rec ? JSON.parse(JSON.stringify(rec)) : null, deleted: !rec, client_updated_at: e._u });
+    const all = await db.outbox();
+    const late = e => LATER_STORES.includes(e.store);
+    const push = async out => {
+      for (let i = 0; i < out.length; i += 200) {
+        const chunk = out.slice(i, i + 200);
+        const payload = [];
+        for (const e of chunk) {
+          const rec = e.deleted ? null : localRecord(e.store, e.id);
+          payload.push({ user_id: sync.user.id, store: e.store, id: String(e.id), data: rec ? JSON.parse(JSON.stringify(rec)) : null, deleted: !rec, client_updated_at: e._u });
+        }
+        const { error } = await c.from(TABLE).upsert(payload, { onConflict: 'user_id,store,id' });
+        if (error) throw error;
+        await db.clearOutbox(chunk);
       }
-      const { error } = await c.from(TABLE).upsert(payload, { onConflict: 'user_id,store,id' });
-      if (error) throw error;
-      await db.clearOutbox(chunk);
-    }
+    };
+    await push(all.filter(e => !late(e)));
+    // Um banco ainda não atualizado recusa só estes tipos: eles ficam pendentes sem travar o resto.
+    let notice = '';
+    try { await push(all.filter(late)); }
+    catch (e) { if (!isOldSchema(e)) throw e; notice = OLD_SCHEMA; }
     if (maxTs) localStorage.setItem(lastKey(), maxTs);
-    set({ last: new Date() });
+    set({ last: new Date(), error: notice });
   } catch (e) {
     if (/jwt|token/i.test(e && e.message || '')) { try { await sb.auth.refreshSession(); } catch { /* */ } }
     set({ error: friendly(e) });

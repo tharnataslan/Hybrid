@@ -134,7 +134,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
   const changed = f => {
     $('#set-prog', f).textContent = progress();
     readBack(f);
-    if (keep && !putDraft(r) && !warned) { warned = true; toast('Sem espaço para guardar o andamento. Salve o treino antes de sair.', { kind: 'err' }); }
+    if (keep && !putDraft(r) && !warned) { warned = true; toast('Não foi possível guardar o andamento. Salve o treino antes de sair.', { kind: 'err' }); }
   };
   const rerender = f => { const b = $('.sheet-b', f), y = b.scrollTop; b.innerHTML = body() + '<p class="form-err" role="alert"></p>'; b.scrollTop = y; wire(f); changed(f); };
   const wire = f => {
