@@ -95,3 +95,10 @@ test('corrida trazida do relógio e prancha em segundos entram no resumo da sema
   assert.match(r.text, /45 s \| planejado: 40 s/);
   assert.equal(r.counts.runs, 1); assert.equal(r.counts.km, 4.31);
 });
+
+test('feeder aparece identificado no resumo, sem virar série de trabalho', () => {
+  const { s, day } = mk(); day(MON, ['a']);
+  s.strength.push({ id: 'l', date: MON, name: 'Lower', link: MON + '|a', log: [{ ex: 'HYB-EX-170', name: 'Agachamento', sets: [set({ type: 'warmup', reps: 8, load: 40, done: true }), set({ type: 'feeder', reps: 5, load: 60, done: true }), set({ type: 'failure', reps: 7, load: 100, done: true })] }] });
+  const { text } = buildSummary(s, MON, T, T);
+  assert.ok(text.includes('40 kg × 8 rep (aquecimento), 60 kg × 5 rep (feeder), 100 kg × 7 rep (até a falha)'), text);
+});

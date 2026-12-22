@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeImport, validateSchema, hashOf } from '../js/importer.js';
 import { setCatalogs, exercisesReady, tacoReady, nutrientTotals, findFood, searchExercises, searchFoods } from '../js/catalog.js';
-import { normalizePlan, defaultPlan, dayView, plannedFor, categoryCell, materialize, exerciseHistory, personalRecords, previousSets, previousFor, exKey, withLayerTemplates, layerTemplates } from '../js/model.js';
+import { normalizePlan, defaultPlan, dayView, plannedFor, categoryCell, materialize, exerciseHistory, personalRecords, previousSets, previousFor, exKey, realSetsIn, loggedExercises, withLayerTemplates, layerTemplates } from '../js/model.js';
 
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const schema = J('../data/import-schema-v1.json');
@@ -169,4 +169,30 @@ test('último peso: compara série com série, separa aquecimento e ignora o que
   assert.equal(previousSets(s, key, '2026-12-01'), null);
   assert.equal(previousFor(null, now, 0), null);
   assert.equal(exerciseHistory(s, key)[0].loadReps, 6);
+});
+
+test('feeder: tipo próprio na importação, fora de séries, gráficos e recordes; planos sem feeder não mudam', () => {
+  const plan = fixture(), state = mkState();
+  const before = analyzeImport(fixture(), ctx(state)).layer.modules;
+  const sets = plan.modulos.musculacao.modelos[0].exercicios[0].series;
+  sets.splice(1, 0, { id: 'f1', tipo: 'feeder', repeticoes_min: 4, repeticoes_max: 6, carga_kg: null });
+  const r = analyzeImport(plan, ctx(state));
+  assert.deepEqual(r.errors, []);
+  const got = r.layer.modules.strength.templates[0].exercises[0].sets;
+  assert.deepEqual([got[0].type, got[1].type], ['warmup', 'feeder']);
+  assert.equal(got[1].repsMax, 6);
+  got.splice(1, 1);
+  assert.deepEqual(r.layer.modules, before);
+
+  const st = (type, load, reps) => ({ type, load, reps, done: true });
+  const s = { strength: [{ id: 'a', date: '2026-12-01', log: [{ ex: 'HYB-EX-001', name: 'Supino', sets: [st('warmup', 40, 8), st('feeder', 60, 5), st('feeder', 120, 3), st('failure', 100, 7)] }] }] };
+  assert.equal(realSetsIn(s, '2026-12-01', '2026-12-01'), 1);
+  const [h] = exerciseHistory(s, 'HYB-EX-001');
+  assert.deepEqual([h.maxLoad, h.maxReps, h.sets], [100, 7, 1]);
+  assert.equal(personalRecords(s)[0].load, 100);
+  const prev = previousSets(s, 'HYB-EX-001', '2026-12-08');
+  const now = [{ type: 'warmup' }, { type: 'feeder' }, { type: 'feeder' }, { type: 'failure' }];
+  assert.deepEqual(now.map((_, i) => previousFor(prev, now, i).load), [40, 60, 120, 100]);
+  s.strength[0].log[0].sets = [st('feeder', 60, 5)];
+  assert.deepEqual([loggedExercises(s), personalRecords(s)], [[], []]);
 });

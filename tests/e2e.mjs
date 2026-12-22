@@ -177,6 +177,8 @@ const badges = () => p.$$eval('#sheet .exc:not(.mini) .sbadge', bs => bs.map(b =
 const b0 = await badges();
 await p.click('#sheet .exc:not(.mini) [data-addset]'); await settle();
 assert.equal((await badges()).length, b0.length + 1);
+// aquecimento → feeder → normal
+await p.click('#sheet .exc:not(.mini) .sbadge >> nth=0'); await settle();
 await p.click('#sheet .exc:not(.mini) .sbadge >> nth=0'); await settle();
 await p.click('#sheet .exc:not(.mini) [data-setmenu] >> nth=-1'); await settle();
 await p.click('.menu button:has-text("Remover série")'); await settle();

@@ -2,7 +2,7 @@
    sessão de musculação, corrida, refeição e hidratação. Nada aqui é obrigatório para
    a conclusão rápida, e nada do planejado é convertido em dado realizado. */
 import { state, saveRecord, setDone, deleteRecord, restoreRecord, setNote, addWater, setWater, saveWaterGoal, waterGoalNow, saveSettings, templatesFor } from './store.js';
-import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
+import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, isPrepSet, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
 import { esc, today, isValidDate, parseDuration, fmtDuration, parseNum, fmtPace, fmtShort, num, uid, liters, fmtFull } from './util.js';
 import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, icon, TIME_MASK } from './ui.js';
 import { loadExercises, searchExercises, loadTaco, findFood, nutrientTotals, MAIN_NUTRIENTS, TIMED_EXERCISES, TACO_CITATION } from './catalog.js';
@@ -88,17 +88,17 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     const out = [];
     for (const s of e.sets) {
       if (s.pReps == null && s.pLoad == null && s.pSec == null) continue;
-      const t = (s.type === 'warmup' ? 'aquec. ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad, sec: s.pSec });
+      const t = (s.type === 'warmup' ? 'aquec. ' : s.type === 'feeder' ? 'feeder ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad, sec: s.pSec });
       if (out.length && out[out.length - 1].t === t) out[out.length - 1].n++; else out.push({ t, n: 1 });
     }
     return out.map(x => `${x.n}× ${x.t}`).join(' · ');
   };
-  const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(x => x.type === 'warmup').length); };
+  const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'feeder' ? 'FD' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(isPrepSet).length); };
   const setRow = (e, ei, s, si) => {
     const timed = isTimed(e);
     const pv = prevSet(e, si), pt = pv ? prevText(pv, timed) : '';
     const who = `${esc(e.name)}, série ${si + 1}`;
-    return `<div class="set${s.type === 'warmup' ? ' warm' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
+    return `<div class="set${s.type === 'warmup' ? ' warm' : s.type === 'feeder' ? ' feed' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
       <span class="set-t" title="${SET_TYPES[s.type]}">${setName(e, si)}</span>
       ${pt && editable ? `<button type="button" class="set-p" data-f="prev" aria-label="Repetir o último: ${esc(pt)}. ${who}">${esc(pt)}</button>` : `<span class="set-p">${esc(pt) || '–'}</span>`}
       <input class="set-i" data-f="load" inputmode="decimal" autocomplete="off" placeholder="kg" value="${inputNum(s.load)}" ${dis} aria-label="Peso usado (kg). ${who}">
@@ -121,6 +121,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     ${planned ? `<p class="muted sm">${esc(fmtFull(r.date))}${planned.desc ? ' · ' + esc(planned.desc) : ''}</p>` : `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Treino', inp('name', r.name, 'maxlength="100" placeholder="ex.: Treino A" required'))}</div>`}
     ${extra && !log.length && templatesFor('strength').length ? field('Copiar exercícios de uma ficha', `<select data-copyficha><option value="">—</option>${templatesFor('strength').map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`) : ''}
     <p class="set-prog" id="set-prog" aria-live="polite">${progress()}</p>
+    ${log.some(e => e.sets.some(s => s.type === 'feeder')) ? '<p class="legend">A = aquecimento · FD = feeder · F = até a falha</p>' : ''}
     <div id="exlist">${log.map(exBlock).join('') || '<p class="muted sm">Nenhum exercício nesta sessão.</p>'}</div>
     ${editable ? `<details class="addex"><summary>${icon('plus', 14)} Adicionar exercício</summary>${exSearchHTML()}</details>` : ''}
     ${r.exercises ? `<p class="muted sm">Registro anterior: ${esc(r.exercises)}</p>` : ''}
@@ -211,7 +212,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
       // O andamento só é apagado depois que a gravação deu certo.
       if (rest) rest.stop();
       if (keep) { dropDraft(draftKey(r)); dispatchEvent(new Event('pd:render')); }
-      const first = log.find(e => e.sets.some(s => isRealSet(s) && s.type !== 'warmup'));
+      const first = log.find(e => e.sets.some(s => isRealSet(s) && !isPrepSet(s)));
       const blank = log.reduce((n, e) => n + e.sets.filter(s => s.done && !isRealSet(s)).length, 0);
       toast((planned && !isDone ? 'Treino salvo e concluído' : 'Treino salvo') + (blank ? ` · ${blank} série${blank > 1 ? 's' : ''} sem valores fora do gráfico` : ''),
         first ? { action: { label: 'Ver gráfico', fn: () => dispatchEvent(new CustomEvent('pd:exchart', { detail: exKey(first) })) } } : {});

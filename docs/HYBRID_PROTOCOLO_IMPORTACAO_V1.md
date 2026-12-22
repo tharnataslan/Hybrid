@@ -34,11 +34,12 @@ Planejamento completo e parcial usam a mesma estrutura. Uma importação parcial
 ## 4. Módulos
 
 ### Musculação
-Cada modelo possui nome e lista ordenada de exercícios. Cada ocorrência de exercício tem ID local e exercicio_id do catálogo Hybrid; cada série tem ID local, tipo (aquecimento, normal, ate_falha), repeticoes_min, repeticoes_max, carga_kg e observação opcional.
+Cada modelo possui nome e lista ordenada de exercícios. Cada ocorrência de exercício tem ID local e exercicio_id do catálogo Hybrid; cada série tem ID local, tipo (aquecimento, feeder, normal, ate_falha), repeticoes_min, repeticoes_max, carga_kg e observação opcional.
 - Repetição fixa: mínimo igual ao máximo. Range: mínimo menor ou igual ao máximo.
 - Carga em kg; null representa carga não definida ou não aplicável. Zero é carga externa explicitamente zero, não valor ausente.
 - last-session, carga real, repetições realizadas, marcação, recordes e dados de execução pertencem ao Hybrid, não ao plano importado.
-- Separar aquecimentos de séries normais/até a falha nas estatísticas. Não inferir execução a partir da série prevista.
+- `feeder` (acréscimo de 22/12/2026) é a série de aproximação, com carga crescente, entre o aquecimento e as séries de trabalho. O campo `versao` continua "1.0": arquivos sem `feeder` valem como antes, e uma versão do app anterior a esse acréscimo recusa o arquivo sem gravar nada.
+- Separar aquecimentos e feeders de séries normais/até a falha nas estatísticas. Não inferir execução a partir da série prevista.
 - A opção de conclusão rápida gera sessão concluída como planejada, mas sem fingir que valores reais individuais foram confirmados: distinguir planejado de efetivamente informado.
 
 ### Corrida

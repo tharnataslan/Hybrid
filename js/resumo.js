@@ -19,7 +19,7 @@ export function defaultPeriod(state, todayStr) {
 
 /* ---------- séries ---------- */
 const hasData = s => s.reps != null || s.load != null || s.sec != null;
-const setTag = s => s.type === 'warmup' ? ' (aquecimento)' : s.type === 'failure' ? ' (até a falha)' : '';
+const setTag = s => s.type === 'warmup' ? ' (aquecimento)' : s.type === 'feeder' ? ' (feeder)' : s.type === 'failure' ? ' (até a falha)' : '';
 const setText = s => [s.load != null ? num(s.load, 2) + ' kg' : '', s.reps != null ? s.reps + ' rep' : '', s.sec != null ? s.sec + ' s' : ''].filter(Boolean).join(' × ');
 const doneText = s => (!s.done ? 'não feita' : hasData(s) ? setText(s) : 'feita, sem números') + setTag(s);
 const planText = s => {

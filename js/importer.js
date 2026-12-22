@@ -13,7 +13,7 @@ export const MAX_BYTES = 2 * 1024 * 1024;
 export const MOD_MAP = { alimentacao: 'meal', musculacao: 'strength', corrida: 'run', hidratacao: 'water', habitos: 'habit' };
 export const MOD_LABEL = { alimentacao: 'Alimentação', musculacao: 'Musculação', corrida: 'Corrida', hidratacao: 'Hidratação', habitos: 'Hábitos' };
 const WEEK_KEYS = { dom: 0, seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, sab: 6 };
-const SET_TYPE = { aquecimento: 'warmup', normal: 'normal', ate_falha: 'failure' };
+const SET_TYPE = { aquecimento: 'warmup', feeder: 'feeder', normal: 'normal', ate_falha: 'failure' };
 
 /* ---------- 1. validação estrutural (subconjunto de JSON Schema usado pelo contrato) ---------- */
 export function validateSchema(schema, data) {

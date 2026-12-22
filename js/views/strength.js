@@ -1,6 +1,6 @@
 /* Musculação — fichas, biblioteca essencial (125), registros e evolução com dados reais. */
 import { state, templatesFor, sourceFor, moveItem } from '../store.js';
-import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, dayView, findLinked, linkKey, pendingThisWeek } from '../model.js';
+import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, isPrepSet, dayView, findLinked, linkKey, pendingThisWeek } from '../model.js';
 import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonth, fmtMonthLong, fmtFull, WD_SHORT, WD_LETTER, weekday, range, num } from '../util.js';
 import { icon, card, stat, pageHead, empty, daysLabel, confirmSheet, openSheet, closeSheet, toast, $ } from '../ui.js';
 import { columns, line, hbars, heat } from '../charts.js';
@@ -49,7 +49,7 @@ function history() {
   all.forEach(s => (groups[monthKey(s.date)] ||= []).push(s));
   return card('Registros', Object.entries(groups).map(([k, ss]) => `<div class="hgroup"><div class="hgroup-h"><span>${fmtMonthLong(k)}</span><span class="muted sm">${ss.length} sess${ss.length === 1 ? 'ão' : 'ões'}</span></div>
     ${ss.map(s => {
-      const sets = (s.log || []).reduce((n, e) => n + e.sets.filter(st => isRealSet(st) && st.type !== 'warmup').length, 0);
+      const sets = (s.log || []).reduce((n, e) => n + e.sets.filter(st => isRealSet(st) && !isPrepSet(st)).length, 0);
       const info = [sets ? `${sets} séries informadas` : s.log == null && s.link ? 'concluído conforme planejado' : '', (s.groups || []).join(', '), s.minutes ? s.minutes + ' min' : ''].filter(Boolean).map(esc).join(' · ');
       return `<button class="hrow" data-act="editstr" data-id="${s.id}"><span class="hdate"><b>${+s.date.slice(8)}</b><span>${WD_SHORT[weekday(s.date)]}</span></span>
       <span class="hbody"><b>${esc(s.name)}</b><span class="muted sm">${info || 'Sem detalhes'}${s.link ? ` <span title="Vinculado ao planejamento">${icon('link', 12)}</span>` : ''}</span>${s.exercises ? `<span class="muted sm clamp">${esc(s.exercises)}</span>` : ''}</span>${icon('right', 16)}</button>`;
@@ -63,12 +63,12 @@ function evolution() {
   const setsWeek = realSetsIn(state, ws, we);
   const kpis = `<div class="kpis">
     ${stat('Frequência semanal', week.length, week.length === 1 ? 'sessão' : 'sessões', plannedWeek ? `de ${plannedWeek} planejada${plannedWeek > 1 ? 's' : ''}` : 'nenhuma planejada')}
-    ${stat('Séries realizadas', setsWeek, '', 'nesta semana · sem aquecimento')}
+    ${stat('Séries realizadas', setsWeek, '', 'nesta semana · sem aquecimento e feeder')}
   </div>`;
   // grupos musculares (séries informadas, 30 dias)
   const since = addDays(t, -29);
   const g = {};
-  for (const r of strengthIn(state, since, t)) for (const e of r.log || []) { const n = e.sets.filter(st => isRealSet(st) && st.type !== 'warmup').length; if (n) { const k = muscleGroupOf(e.muscle) || 'Outros'; g[k] = (g[k] || 0) + n; } }
+  for (const r of strengthIn(state, since, t)) for (const e of r.log || []) { const n = e.sets.filter(st => isRealSet(st) && !isPrepSet(st)).length; if (n) { const k = muscleGroupOf(e.muscle) || 'Outros'; g[k] = (g[k] || 0) + n; } }
   const grows = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([label, v]) => ({ label, value: v, text: v + ' séries' }));
   const exs = loggedExercises(state);
   if (!view.ex && exs.length) view.ex = exs[0].key;
@@ -83,7 +83,7 @@ function evolution() {
       ${withLoad.length ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), tips: withLoad.map(x => `${num(x.maxLoad, 2)} kg${x.loadReps != null ? ' × ' + x.loadReps : ''}`), color: COLOR })}` : ''}
       ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep', color: COLOR })}` : ''}
       ${withTime.length ? `<p class="eyebrow">Maior tempo em uma série (s)</p>${line({ values: withTime.map(x => x.maxSec), labels: withTime.map(x => fmtShort(x.date)), fmt: x => x + ' s', color: COLOR })}` : ''}`
-      : empty('Sem dados informados', 'Usa só as cargas, repetições e tempos registrados nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento' })
+      : empty('Sem dados informados', 'Usa só as cargas, repetições e tempos registrados nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento e feeder' })
     + card('Recordes pessoais', prs.length ? `<div class="plist">${prs.slice(0, 12).map(p => `<div class="pr"><span class="pi-b"><b>${esc(p.name)}</b><span>${fmtShort(p.date)}</span></span><b class="hval">${num(p.load, 2)}<small>kg${p.reps != null ? ' × ' + p.reps : ''}</small></b></div>`).join('')}</div>` : '<p class="muted sm">Sem cargas registradas.</p>', { sub: 'Maior carga registrada por exercício' })
     + card('Grupos musculares', grows.length ? hbars(grows, undefined, COLOR) : '<p class="muted sm">Sem séries informadas nos últimos 30 dias.</p>', { sub: 'Séries informadas · 30 dias' })
     + `<details class="card more"><summary>Frequência mensal e consistência</summary>

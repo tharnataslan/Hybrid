@@ -2,7 +2,7 @@
    Salvam na fonte vigente (rotina semanal ou planejamento importado), sempre a partir
    de hoje (se o dia não começou) ou de amanhã: o passado nunca é reescrito. */
 import { state, saveTemplates, templatesFor, sourceFor, saveDayOverride, resetDay, saveCustomExercise } from './store.js';
-import { dayView, ALL_DAYS, byTime, SET_TYPES, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
+import { dayView, ALL_DAYS, byTime, SET_TYPES, isPrepSet, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
 import { esc, uid, today, fmtFull, fmtShort, parseNum, parsePace, fmtPace, splitList, num, parseDuration, fmtDuration } from './util.js';
 import { openSheet, field, inp, area, dayChips, daysLabel, toast, $, $$, icon, confirmSheet, KIND_ICON, edHead, kebab, openMenu, setScreen, TIME_MASK, PACE_MASK } from './ui.js';
 import { exSearchHTML, wireExSearch } from './forms.js';
@@ -40,8 +40,8 @@ function bindDelete(mod, id, label) {
 const timeField = v => field('Horário (opcional)', inp('time', v || '', 'type="time"'));
 
 /* ---------- Musculação: ficha (editor em tela cheia) ---------- */
-const SET_BADGE = { warmup: 'A', failure: 'F' };
-const SET_CYCLE = { warmup: 'normal', normal: 'failure', failure: 'warmup' };
+const SET_BADGE = { warmup: 'A', feeder: 'FD', failure: 'F' };
+const SET_CYCLE = { warmup: 'feeder', feeder: 'normal', normal: 'failure', failure: 'warmup' };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const crumbOf = (area, mod) => `${area} <span>/</span> ${sourceFor(mod).layer ? 'Planejamento importado' : 'Planejamento'}`;
 export function editStrength(id) {
@@ -67,7 +67,7 @@ export function editStrength(id) {
       <div class="sgrid head"><span>Série</span><span>Carga (kg)</span><span>${TIMED_EXERCISES.has(e.ex) ? 'Tempo (s)' : 'Repetições'}</span><span></span></div>
       ${e.sets.map((st, si) => setRow(e, ei, st, si)).join('')}
       <button type="button" class="btn addbtn" data-addset="${ei}">${icon('plus', 16, 2.2)} Adicionar série</button>
-      <p class="legend">A = aquecimento · F = até a falha</p>
+      <p class="legend">A = aquecimento · FD = feeder · F = até a falha</p>
     </section>`;
   };
   const body = () => `
@@ -98,7 +98,7 @@ export function editStrength(id) {
     $$('[data-openex]', f).forEach(b => b.onclick = () => { readBack(f); ui.open = +b.dataset.openex; rerender(f); });
     $$('[data-mv]', f).forEach(b => b.onclick = () => { const [ei, d] = at(b.dataset.mv); const j = ei + d; if (j < 0 || j >= exs.length) return; readBack(f); [exs[ei], exs[j]] = [exs[j], exs[ei]]; if (ui.open === ei) ui.open = j; else if (ui.open === j) ui.open = ei; rerender(f); });
     $$('[data-stype]', f).forEach(b => b.onclick = () => { readBack(f); const [ei, si] = at(b.dataset.stype); const st = exs[ei].sets[si]; st.type = SET_CYCLE[st.type] || 'normal'; rerender(f); });
-    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), note: '', type: last.type === 'warmup' ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }); rerender(f); });
+    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), note: '', type: isPrepSet(last) ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }); rerender(f); });
     $$('[data-setmenu]', f).forEach(b => b.onclick = () => {
       readBack(f);
       const [ei, si] = at(b.dataset.setmenu), e = exs[ei], st = e.sets[si];

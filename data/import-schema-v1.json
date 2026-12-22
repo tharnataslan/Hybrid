@@ -161,6 +161,7 @@
         "tipo": {
           "enum": [
             "aquecimento",
+            "feeder",
             "normal",
             "ate_falha"
           ]
