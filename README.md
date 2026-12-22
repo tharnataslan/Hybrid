@@ -14,7 +14,7 @@ Funciona offline e guarda os dados no próprio aparelho (IndexedDB). A sincroniz
 |---|---|
 | **Hoje** | Data, progresso e checklist na ordem Alimentação → Musculação → Corrida → Hidratação → Hábitos. Um toque no círculo conclui (com desfazer); tocar no nome abre o registro detalhado opcional. Itens concluídos descem para o fim da seção. Grade semanal compacta (realizado / planejado por categoria). |
 | **Planejar** | Botão principal *Importar planejamento* (selecionar → conferir prévia → confirmar), calendário do mês, planejamentos importados e atalhos para os editores. Exporta os catálogos (IDs oficiais) para o Claude. |
-| **Musculação** | Fichas (exercícios e séries: aquecimento, normal, até a falha; repetição exata ou faixa; carga), biblioteca essencial de 125 exercícios + personalizados, registros e evolução (frequência, séries, grupos, carga/repetições por exercício, recordes). |
+| **Musculação** | Treinar (peso e repetições de cada série, com o último valor usado em cinza ao lado; o andamento fica guardado no aparelho até salvar), fichas (exercícios e séries: aquecimento, normal, até a falha; repetição exata ou faixa; carga), biblioteca essencial de 125 exercícios + personalizados, registros e evolução (frequência, séries, grupos, carga/repetições por exercício, recordes). |
 | **Corrida** | Planejamento com os 7 tipos, distância (m/km), ritmo-alvo e blocos; registro de distância, tempo, ritmo calculado, FC e esforço; km semanais, ritmo e planejado × realizado. |
 | **Alimentação** | Refeições com alimentos da TACO 4ª ed. (597 alimentos, por 100 g) e quantidades; aderência semanal e por refeição; banco alimentar com os valores publicados (Tr/NA/não analisado não viram zero). |
 | **Perfil** | Dados pessoais, objetivos definidos pelo usuário, medidas corporais com histórico, hidratação (meta e botões rápidos) e hábitos. Engrenagem → Ajustes (backup, sincronização opcional). |
@@ -32,7 +32,7 @@ Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das cor
 
 ## Como funciona o armazenamento
 
-- **Banco local IndexedDB** (`performance-dashboard`), com gravação atômica por ação. Se o IndexedDB estiver indisponível, usa `localStorage`; se nada estiver disponível (ex.: navegação privada restrita), o app avisa que os dados não serão mantidos.
+- **Banco local IndexedDB** (`performance-dashboard`), com gravação atômica por ação. Se a conexão cair ou a gravação for interrompida, o app reabre o banco e tenta de novo; se ainda falhar, avisa e nada fica gravado pela metade. Se o banco existir mas não abrir, o app mostra o erro em vez de parecer vazio. Só quando o navegador não oferece IndexedDB, usa `localStorage`; se nada estiver disponível (ex.: navegação privada restrita), o app avisa que os dados não serão mantidos.
 - O app pede ao navegador armazenamento persistente (`navigator.storage.persist`).
 - **Planejado × executado** ficam separados:
   - `kv/versions`: versões da rotina padrão, cada uma com data de início. Um dia sem registro usa a versão vigente **naquela data**.
@@ -45,7 +45,7 @@ Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das cor
 ### Sincronização opcional (Supabase)
 Sem ela, **os dados ficam só neste aparelho e não são compartilhados entre dispositivos**.
 Para ativar:
-1. No SQL Editor do seu projeto Supabase, execute `supabase/schema.sql` (cria a tabela `pp_records` com RLS; não mexe nas tabelas antigas).
+1. No SQL Editor do seu projeto Supabase, execute `supabase/schema.sql` (cria a tabela `pp_records` com RLS; não mexe nas tabelas antigas). Se você já o executou antes de 22/12/2026, execute de novo: ele passa a aceitar planejamentos importados e medidas, sem apagar nada.
 2. Mantenha `SUPABASE_URL` e a chave **anon/publishable** em `config.js` (nunca a `service_role`).
 3. No app: Ajustes → *Sincronização na nuvem* → entrar com e-mail e senha.
 
@@ -66,6 +66,7 @@ js/model.js     regras puras: plano, camadas importadas, geração do dia, estat
 js/importer.js  validação e prévia da importação (protocolo v1.0)
 js/catalog.js   catálogos oficiais (125 exercícios, TACO) e totais nutricionais
 js/store.js     estado + ações que gravam no banco
+js/draft.js     treino em andamento guardado no aparelho até ser salvo
 js/ui.js        componentes (cartões, folha inferior, toast, ícones)
 js/charts.js    gráficos SVG
 js/forms.js     registro de corrida/musculação
@@ -81,6 +82,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 ## Testes
 - `npm test` — regras de negócio e importador (catálogos, esquema, erros específicos, calendário híbrido, exceções, revisões, preservação do passado, módulos ausentes, grade semanal, evolução só com dados informados).
 - `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: primeira abertura com importação, ordem das seções, conclusão em um toque com desfazer, conclusão rápida sem dados fictícios, registro detalhado sem duplicar, hidratação, grade semanal, reimportação idêntica, persistência, corrida com blocos, biblioteca, edição de ficha importada, TACO, medidas e navegação.
+- `node tests/storage.e2e.mjs` — falhas de gravação e de abertura do banco (conexão fechada, interrupção, falta de espaço), sem perder nem trocar dados.
 - `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
 

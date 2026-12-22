@@ -58,7 +58,7 @@ function renderOnboarding() {
   if (onboardManual) return renderManual();
   main().innerHTML = `<div class="page onboard enter">
     <div class="ob-hero"><span class="brand-i lg">${icon('chart', 22, 2.2)}</span><h1>Planeje uma vez.<br>Execute todos os dias.</h1>
-    <p class="sub">Importe o planejamento preparado no Claude ou monte sua rotina. Depois, no dia a dia, é só marcar.</p></div>
+    <p class="sub">Importe o planejamento do Claude ou monte sua rotina. Depois, é só marcar.</p></div>
     <div class="card ob-choice">
       <button class="btn primary block lg" data-act="obimport">${icon('upload', 18)} Importar planejamento</button>
       <button class="btn ghost block" data-act="obmanual">Montar manualmente</button>
@@ -112,7 +112,7 @@ async function boot() {
     const mode = await load();
     if (mode === 'memory') toast('Armazenamento indisponível neste navegador — os dados não serão mantidos.', { kind: 'err' });
   } catch (e) {
-    main().innerHTML = `<div class="page"><div class="card"><h2>Não foi possível abrir o banco de dados</h2><p class="muted">${esc(e.message || e)}</p><button class="btn primary" onclick="location.reload()">Tentar novamente</button></div></div>`;
+    main().innerHTML = `<div class="page"><div class="card"><h2>Não foi possível abrir seus dados</h2><p class="muted">${esc(e.message || e)}</p><button class="btn primary" onclick="location.reload()">Tentar novamente</button></div></div>`;
     return;
   }
   setErrorHandler(m => toast(m, { kind: 'err' }));

@@ -1,6 +1,7 @@
 /* Estado em memória + ações que gravam no IndexedDB.
    Toda mutação passa por aqui: grava primeiro, depois atualiza a tela. */
 import * as db from './db.js';
+import { clearDrafts } from './draft.js';
 import { today, uid, addDays } from './util.js';
 import { normalizePlan, defaultPlan, withNewVersion, effectiveFrom, materialize, reapplyPlanned, plannedFor, linkKey, findLinked, fromLegacy, latestPlan, activeLayer, layerTemplates, withLayerTemplates } from './model.js';
 
@@ -324,5 +325,5 @@ export function findLegacyLocal() {
   } catch { /* ignore */ }
   return out.runs.length || out.log.length ? out : null;
 }
-export async function wipe() { await db.clearAll(); await reloadFrom(); }
+export async function wipe() { await db.clearAll(); clearDrafts(); await reloadFrom(); }
 export { addDays };

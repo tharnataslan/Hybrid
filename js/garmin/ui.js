@@ -7,25 +7,25 @@ import { garminSession } from '../sync.js';
 import { esc, today, fmtShort, WD_SHORT, weekday } from '../util.js';
 import { openSheet, closeSheet, toast, $, $$, icon } from '../ui.js';
 import { collectSessions, suggestedRange, firstEligible, wire } from './plan.js';
-import { convertSession, batchDigest, GARMIN_CONTRACT, LIMITS } from './workout.js';
+import { convertSession, batchDigest, readableSteps, GARMIN_CONTRACT, LIMITS } from './workout.js';
 
 let ui = null;          // estado da folha aberta (somente memória; nada é persistido)
 let subscribed = false;
 
 const STATUS_MSG = {
-  checking: 'Verificando a integração…',
-  offline: 'Sem conexão. O envio fica indisponível até a internet voltar; o restante do app continua funcionando.',
-  nosync: 'Para enviar, entre com a conta do proprietário em Perfil → Ajustes → Sincronização na nuvem. A prévia abaixo funciona mesmo assim.',
-  disabled: 'Integração desativada no servidor. Nada será enviado. (Veja docs/GARMIN.md para ativar.)',
-  not_configured: 'Integração ligada, mas a configuração do servidor está incompleta. Nada será enviado.',
-  unauthorized: 'Não foi possível validar a sessão mesmo após consultar a autenticação. Entre novamente na sincronização, ou confira a configuração se o erro persistir.',
+  checking: 'Verificando a conexão…',
+  offline: 'Sem conexão. Envio indisponível até a internet voltar.',
+  nosync: 'Para enviar, entre com a conta do proprietário em Perfil → Ajustes → Sincronização na nuvem.',
+  disabled: 'Integração Garmin desativada no servidor. Nada será enviado.',
+  not_configured: 'Configuração do servidor incompleta. Nada será enviado.',
+  unauthorized: 'Sessão não validada. Entre novamente na sincronização; se persistir, confira a configuração.',
   config_mismatch: 'As credenciais Supabase da Vercel não correspondem às do Hybrid. Confira SUPABASE_URL e SUPABASE_ANON_KEY no ambiente deste deploy.',
   auth_config: 'O Supabase recusou a chave pública do servidor. Confira a configuração da Vercel.',
   forbidden: 'Esta conta não está autorizada a enviar corridas.',
   rate_limited: 'Muitas tentativas em pouco tempo. Aguarde um minuto.',
   auth_unavailable: 'Não foi possível validar a sessão agora. Tente mais tarde.',
-  error: 'Não foi possível consultar a integração agora.',
-  ready: 'Pronto para enviar ao Intervals.icu.',
+  error: 'Não foi possível verificar o envio agora.',
+  ready: 'Pronto para enviar ao Garmin.',
 };
 
 async function api(path, body, { refresh = false } = {}) {
@@ -80,7 +80,7 @@ function render() {
   if (!p) { out.innerHTML = '<p class="muted sm">Montando a prévia…</p>'; return; }
   const sessionsHtml = p.rows.map(({ s, c }) => `<div class="imp-r" style="display:block">
       <div style="display:flex;justify-content:space-between;gap:10px"><span><b>${WD_SHORT[weekday(s.date)]} ${fmtShort(s.date)}</b> · ${esc(s.name)}</span><span class="muted xs">${c.steps} passo${c.steps === 1 ? '' : 's'}</span></div>
-      <pre class="muted xs" style="white-space:pre-wrap;margin:6px 0 0;font:inherit">${esc(c.description || '—')}</pre></div>`).join('');
+      <pre class="muted xs" style="white-space:pre-wrap;margin:6px 0 0;font:inherit">${esc(c.description ? readableSteps(c.description) : '—')}</pre></div>`).join('');
   const choices = p.ambiguous.map(a => `<label class="field"><span>${esc(a.label)}</span>
       <select data-gm-choice="${esc(a.key)}"><option value="">Escolha o que encerra a etapa…</option><option value="distancia" ${ui.choices[a.key] === 'distancia' ? 'selected' : ''}>Distância</option><option value="duracao" ${ui.choices[a.key] === 'duracao' ? 'selected' : ''}>Duração</option></select>
       <small>${esc(a.msg)}. A escolha vale só para o envio; o Hybrid não muda.</small></label>`).join('');
@@ -98,8 +98,8 @@ function render() {
     ${material.length ? `<p class="eyebrow">Avisos a confirmar</p>${listHtml(material, 'warn')}
       <label style="display:flex;gap:10px;align-items:flex-start;margin:6px 0 10px;font-size:13.5px"><input type="checkbox" id="gm-ack" ${ui.ack ? 'checked' : ''} style="margin-top:2px;width:20px;height:20px;min-height:0;padding:0;flex:none;appearance:auto;-webkit-appearance:checkbox"><span>Li os avisos acima e quero enviar assim.</span></label>` : ''}
     ${info.length ? `<p class="eyebrow">Fica só no Hybrid</p>${listHtml(info, 'warn', 12)}` : ''}
-    <p class="muted xs">Corridas com o mesmo identificador já enviadas são atualizadas no mesmo evento. Nada é apagado no Intervals.icu. O plano do Hybrid não é alterado. Limite: ${LIMITS.maxSessions} corridas e ${LIMITS.maxRangeDays} dias por envio.</p>
-    <button type="button" class="btn primary block lg" id="gm-send" ${canSend ? '' : 'disabled style="opacity:.45"'}>${ui.sending || ui.waiting ? 'Enviando…' : `${icon('upload', 18)} Enviar ${p.sessions.length || ''} corrida${p.sessions.length === 1 ? '' : 's'} ao Intervals.icu`}</button>
+    <p class="muted xs">Corridas já enviadas são atualizadas, sem duplicar. Nada é apagado no Intervals.icu e o plano do Hybrid não muda. Limite: ${LIMITS.maxSessions} corridas e ${LIMITS.maxRangeDays} dias por envio.</p>
+    <button type="button" class="btn primary block lg" id="gm-send" ${canSend ? '' : 'disabled style="opacity:.45"'}>${ui.sending || ui.waiting ? 'Enviando…' : `${icon('upload', 18)} Enviar ${p.sessions.length || ''} corrida${p.sessions.length === 1 ? '' : 's'} ao Garmin`}</button>
   </div>`;
   $$('[data-gm-choice]', out).forEach(sel => sel.addEventListener('change', () => { if (sel.value) ui.choices[sel.dataset.gmChoice] = sel.value; else delete ui.choices[sel.dataset.gmChoice]; refresh(); }));
   const ack = $('#gm-ack');
@@ -136,10 +136,10 @@ const RESULT = {
 };
 function resultHtml(res, total) {
   const d = res.data || {};
-  const next = '<p class="muted sm">Para chegar ao relógio, a conexão Intervals.icu → Garmin Connect precisa estar ativa (envio de treinos planejados). A Garmin recebe os treinos aos poucos, geralmente os dos próximos 7 dias, mesmo com o mês inteiro no Intervals.icu. Depois, sincronize o Garmin Connect e o relógio.</p>';
+  const next = '<p class="muted sm">Para chegar ao relógio, a conexão Intervals.icu → Garmin Connect precisa estar ativa (envio de treinos planejados). O Garmin recebe os treinos aos poucos, em geral os dos próximos 7 dias. Depois, sincronize o Garmin Connect e o relógio.</p>';
   if (RESULT[d.state]) return `<div class="imp-prev"><p class="notice" role="status"><span>${RESULT[d.state](d.count, total)}</span></p>${next}<button type="button" class="btn soft block" id="gm-close">Fechar</button></div>`;
   const msg = {
-    uncertain: 'Resultado incerto (sem resposta clara do Intervals.icu). As corridas podem ou não ter sido gravadas. Confira o calendário do Intervals.icu antes de tentar de novo; um novo envio usa os mesmos identificadores e atualiza, sem duplicar.',
+    uncertain: 'Resultado incerto: sem resposta clara do Intervals.icu, as corridas podem ou não ter sido salvas. Confira o calendário do Intervals.icu antes de tentar de novo; o reenvio atualiza, sem duplicar.',
     provider_auth: 'O Intervals.icu recusou a chave configurada no servidor (HTTP 401/403). Nada foi confirmado. Confira a chave em docs/GARMIN.md.',
     provider_rate_limited: 'O Intervals.icu pediu para aguardar (HTTP 429). Nada foi confirmado. Tente mais tarde.',
     provider_rejected: `O Intervals.icu recusou o lote${d.status ? ` (HTTP ${d.status})` : ''}. Nada foi confirmado.`,
@@ -202,7 +202,7 @@ export function openGarmin() {
   if (pendingResult && !inflight) { const out = pendingResult; pendingResult = null; ui.result = resultHtml(out.res, out.total); }
   if (!subscribed) { subscribed = true; subscribe(() => { if (ui && !ui.sending && !ui.waiting && !ui.result && $('#gm-out')) refresh({ changed: true }); }); }
   const min = firstEligible(state, t);
-  openSheet('Enviar corridas para Garmin', `<p class="muted sm">Envia as corridas planejadas do período ao Intervals.icu, que repassa ao Garmin Connect e ao relógio. Confira a prévia; nada é enviado sem a sua confirmação.</p>
+  openSheet('Enviar corridas para Garmin', `<p class="muted sm">Envia as corridas planejadas ao relógio, pelo Intervals.icu. Nada é enviado sem a sua confirmação.</p>
     <div id="gm-status"></div>
     <div class="grid2">
       <label class="field"><span>De</span><input type="date" id="gm-from" value="${r.from}" min="${min}"></label>

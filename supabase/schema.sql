@@ -1,10 +1,10 @@
 -- Performance Dashboard — tabela da sincronização OPCIONAL.
--- Execute uma vez no SQL Editor do seu projeto Supabase.
+-- Execute no SQL Editor do seu projeto Supabase. Pode ser executado de novo: não apaga dados.
 -- Não altera nem apaga as tabelas do app anterior (runs, workout_logs etc.).
 
 create table if not exists public.pp_records (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  store text not null check (store in ('kv', 'days', 'runs', 'strength')),
+  store text not null,
   id text not null,
   data jsonb,
   deleted boolean not null default false,
@@ -12,6 +12,9 @@ create table if not exists public.pp_records (
   updated_at timestamptz not null default now(), -- horário do servidor (usado para buscar novidades)
   primary key (user_id, store, id)
 );
+-- Tipos de registro aceitos (atualiza também bancos criados antes de 'measures' e 'layers').
+alter table public.pp_records drop constraint if exists pp_records_store_check;
+alter table public.pp_records add constraint pp_records_store_check check (store in ('kv', 'days', 'runs', 'strength', 'measures', 'layers'));
 create index if not exists pp_records_user_updated on public.pp_records (user_id, updated_at);
 
 create or replace function public.pp_touch() returns trigger language plpgsql as $$
