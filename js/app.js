@@ -2,7 +2,7 @@
 import { load, subscribe, setErrorHandler, isConfigured, initPlan, findLegacyLocal, importLegacy } from './store.js';
 import { defaultPlan } from './model.js';
 import { today, esc, parseNum } from './util.js';
-import { icon, $, toast, closeSheet, field } from './ui.js';
+import { icon, $, toast, closeSheet, field, installTimeMask } from './ui.js';
 import { nav, bindActions, on } from './nav.js';
 import { installTooltips } from './charts.js';
 import { initSync, onSyncChange } from './sync.js';
@@ -35,7 +35,8 @@ function renderNav() {
 }
 
 function render(animate = false) {
-  if (!isConfigured()) return renderOnboarding();
+  // Ajustes abre mesmo sem rotina: é por ali que se entra na conta ou se restaura um backup.
+  if (!isConfigured() && nav.route !== 'ajustes') return renderOnboarding();
   const r = ROUTES[nav.route] || ROUTES.dash;
   const el = main();
   el.innerHTML = `<div class="page${animate ? ' enter' : ''}">${r.view.render()}</div>`;
@@ -62,6 +63,7 @@ function renderOnboarding() {
     <div class="card ob-choice">
       <button class="btn primary block lg" data-act="obimport">${icon('upload', 18)} Importar planejamento</button>
       <button class="btn ghost block" data-act="obmanual">Montar manualmente</button>
+      <a class="btn ghost block" href="#ajustes">Já uso o Hybrid: recuperar dados</a>
     </div></div>`;
 }
 let onboardManual = false;
@@ -122,6 +124,7 @@ async function boot() {
   addEventListener('hashchange', route);
   bindActions(document.body);
   installTooltips(document.body);
+  installTimeMask(document.body);
   // Virada do dia: ao voltar ao app ou a cada minuto, atualiza a data corrente
   const checkDay = () => { const t = today(); if (t !== lastDay) { lastDay = t; dashboard.view.date = null; render(); } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });

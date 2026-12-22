@@ -4,7 +4,7 @@
 import { state, saveRecord, setDone, deleteRecord, restoreRecord, setNote, addWater, setWater, saveWaterGoal, waterGoalNow, saveSettings, templatesFor } from './store.js';
 import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
 import { esc, today, isValidDate, parseDuration, fmtDuration, parseNum, fmtPace, fmtShort, num, uid, liters, fmtFull } from './util.js';
-import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, icon } from './ui.js';
+import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, icon, TIME_MASK } from './ui.js';
 import { loadExercises, searchExercises, loadTaco, findFood, nutrientTotals, MAIN_NUTRIENTS, TIMED_EXERCISES, TACO_CITATION } from './catalog.js';
 import { go } from './nav.js';
 import { draftKey, getDraft, putDraft, dropDraft } from './draft.js';
@@ -227,7 +227,7 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
     ${plan}
     ${!planned ? `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div>${field('Nome', inp('title', r.title, 'maxlength="100" placeholder="Opcional"'))}` : ''}
     <p class="eyebrow">Realizado</p>
-    <div class="grid2">${field('Distância (km)', inp('km', r.km ?? '', `inputmode="decimal" placeholder="ex.: 5,2" ${dis}`))}${field('Tempo total', inp('time', r.sec ? fmtDuration(r.sec) : '', `inputmode="numeric" placeholder="mm:ss ou h:mm:ss" ${dis}`))}</div>
+    <div class="grid2">${field('Distância (km)', inp('km', r.km ?? '', `inputmode="decimal" placeholder="ex.: 5,2" ${dis}`))}${field('Tempo total', inp('time', r.sec ? fmtDuration(r.sec) : '', `${TIME_MASK} placeholder="ex.: 28:30" ${dis}`))}</div>
     <p class="calc muted sm" id="pace-out"></p>
     <div class="grid2">${field('FC média (bpm)', inp('hr', r.hr ?? '', `inputmode="numeric" placeholder="Opcional" ${dis}`))}${field('Esforço percebido', `<select name="rpe" ${dis}><option value="">Opcional</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option ${r.rpe === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
     ${field('Observação', area('notes', r.notes, `maxlength="1000" placeholder="Opcional" ${dis}`))}`, {
@@ -243,7 +243,7 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
       if (!isValidDate(date)) return 'Informe uma data válida.';
       const km = parseNum(fd.get('km')), sec = parseDuration(fd.get('time')), hr = parseNum(fd.get('hr'));
       if (Number.isNaN(km) || (km != null && (km <= 0 || km > 400))) return 'Distância inválida.';
-      if (Number.isNaN(sec) || (sec != null && sec <= 0)) return 'Tempo inválido. Use mm:ss ou h:mm:ss.';
+      if (Number.isNaN(sec) || (sec != null && (sec <= 0 || sec > 86400))) return 'Tempo inválido. Use mm:ss ou h:mm:ss, até 24 horas.';
       if (Number.isNaN(hr) || (hr != null && (hr < 30 || hr > 250))) return 'Frequência cardíaca inválida (30 a 250 bpm).';
       if (!planned && !r.link && km == null) return 'Informe a distância realizada.';
       const out = { ...r, date, km, sec, hr: hr != null ? Math.round(hr) : null, rpe: fd.get('rpe') ? +fd.get('rpe') : null, notes: String(fd.get('notes') || '').trim(), quick: false };

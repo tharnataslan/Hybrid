@@ -1,9 +1,9 @@
 /* Ajustes — armazenamento, backup, importação do app anterior e sincronização opcional. */
-import { state, exportData, importData, importLegacy, findLegacyLocal, wipe } from '../store.js';
+import { state, exportData, importData, checkBackup, isConfigured, importLegacy, findLegacyLocal, wipe } from '../store.js';
 import { storageMode } from '../db.js';
-import { sync, signIn, signOut, syncNow, fetchLegacyCloud } from '../sync.js';
+import { sync, signIn, signOut, syncNow, fetchLegacyCloud, syncEnabled, pendingAfterSync, eraseData } from '../sync.js';
 import { esc, today, fmtFull } from '../util.js';
-import { icon, card, pageHead, toast, confirmSheet, field, inp } from '../ui.js';
+import { icon, card, pageHead, toast, confirmSheet, openSheet, closeSheet, field, inp, $ } from '../ui.js';
 import { on } from '../nav.js';
 
 const MODE = { idb: 'Neste aparelho', local: 'Neste aparelho (modo de compatibilidade)', memory: 'Temporário — os dados NÃO serão mantidos' };
@@ -34,7 +34,7 @@ export function render() {
     + (legacy ? card('Dados do app anterior', `<p class="muted sm">Encontramos ${legacy.runs.length} corrida(s) e ${legacy.log.length} treino(s) do Fitness Tracker neste aparelho.</p><button class="btn soft" data-act="legacy">${icon('download', 15)} Importar para o histórico</button>`) : '')
     + `</div><div class="col">`
     + card('Sincronização na nuvem', cloud)
-    + card('Apagar dados', `<p class="muted sm">Remove o planejamento e todo o histórico deste aparelho. Esta ação não pode ser desfeita.</p><button class="btn ghost danger" data-act="wipe">${icon('trash', 15)} Apagar tudo</button>`)
+    + card('Apagar dados', `<p class="muted sm">Remove o planejamento e todo o histórico.${syncEnabled() ? ' Você escolhe se apaga também a nuvem.' : ' Esta ação não pode ser desfeita.'}</p><button class="btn ghost danger" data-act="wipe">${icon('trash', 15)} Apagar tudo</button>`)
     + `</div></div>`;
 }
 
@@ -45,6 +45,32 @@ function download(name, text) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+function backupDate(data) {
+  const d = new Date(data.exportedAt);
+  return data.exportedAt && !Number.isNaN(d.getTime()) ? `Feito em <b>${d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b>.` : 'A data deste backup é desconhecida.';
+}
+/* Com a sincronização ligada, a pessoa escolhe entre só este aparelho e também a nuvem. */
+function wipeSynced() {
+  openSheet('Apagar todos os dados?', `<p class="muted"><b>Só deste aparelho:</b> desconecta a conta. Os dados que estão na nuvem voltam quando você entrar de novo.</p>
+    <p class="muted"><b>Aparelho e nuvem:</b> apaga também o que está na nuvem e nos outros aparelhos conectados. Não pode ser desfeito.</p>
+    <div class="ob-choice"><button type="button" class="btn soft block" id="wipe-local">Só deste aparelho</button>${sync.user ? '<button type="button" class="btn ghost danger block" id="wipe-cloud">Aparelho e nuvem</button>' : '<p class="muted sm">A conta não está conectada agora, então a nuvem não pode ser apagada.</p>'}<button type="button" class="btn ghost block" data-close>Cancelar</button></div>`, {
+    onOpen: f => {
+      const lock = on => f.querySelectorAll('button').forEach(b => { b.disabled = on; });
+      const run = async fn => { lock(true); try { await fn(); } catch (e) { toast('Não foi possível apagar: ' + (e.message || e), { kind: 'err' }); } finally { lock(false); } };
+      $('#wipe-local').onclick = () => run(async () => {
+        const n = await pendingAfterSync();
+        if (n && !await confirmSheet('Há dados fora da nuvem', `${n === 1 ? '1 alteração ainda não chegou' : n + ' alterações ainda não chegaram'} à nuvem e ${n === 1 ? 'será perdida' : 'serão perdidas'}.`, 'Apagar mesmo assim', true)) return;
+        await eraseData(wipe); wiped('Dados apagados deste aparelho');
+      });
+      const c = $('#wipe-cloud');
+      if (c) c.onclick = () => run(async () => {
+        if (!await confirmSheet('Apagar também a nuvem?', 'Planejamento e histórico serão removidos deste aparelho, da nuvem e dos outros aparelhos conectados. Não pode ser desfeito.', 'Apagar tudo', true)) return;
+        await eraseData(wipe, { cloud: true }); wiped('Dados apagados do aparelho e da nuvem');
+      });
+    },
+  });
+}
+const wiped = msg => { closeSheet(); toast(msg); location.hash = 'dash'; };
 const cloudErr = m => { const e = document.getElementById('cloud-err'); if (e) e.textContent = m; };
 async function auth(create) {
   const f = document.getElementById('cloud-form');
@@ -52,10 +78,12 @@ async function auth(create) {
   if (!/^\S+@\S+\.\S+$/.test(email)) return cloudErr('Informe um e-mail válido.');
   if (pass.length < 8) return cloudErr('A senha precisa ter ao menos 8 caracteres.');
   cloudErr('Aguarde…');
+  const fresh = !isConfigured();
   try {
     const r = await signIn(email, pass, create);
     if (r === 'confirm') return cloudErr('Conta criada. Confirme o e-mail pelo link enviado e depois entre.');
     toast('Sincronização ativada');
+    if (fresh && isConfigured()) location.hash = 'dash';
   } catch (e) { cloudErr(e.message); }
 }
 
@@ -64,9 +92,16 @@ on({
   import: async el => {
     const file = el.files && el.files[0];
     if (!file) return;
-    try { await importData(JSON.parse(await file.text())); toast('Backup importado'); }
-    catch (e) { toast(e instanceof SyntaxError ? 'Arquivo inválido' : e.message, { kind: 'err' }); }
-    el.value = '';
+    try {
+      const data = JSON.parse(await file.text());
+      el.value = '';
+      checkBackup(data);
+      const fresh = !isConfigured();
+      if (!fresh && !await confirmSheet('Importar este backup?', `${backupDate(data)} O que estiver nele substitui a versão atual, <b>mesmo que a atual seja mais nova</b>. O que só existe neste aparelho continua.`, 'Importar e substituir', true)) return;
+      await importData(data);
+      toast('Backup importado');
+      if (fresh) location.hash = 'dash';
+    } catch (e) { el.value = ''; toast(e instanceof SyntaxError ? 'Arquivo inválido' : e.message, { kind: 'err' }); }
   },
   legacy: async () => { const r = await importLegacy(findLegacyLocal()); toast(`Importados: ${r.runs} corrida(s) e ${r.strength} treino(s)`); },
   legacycloud: async () => {
@@ -78,7 +113,8 @@ on({
   signout: async () => { if (await confirmSheet('Desconectar da nuvem?', 'Os dados continuam neste aparelho. Alterações futuras não serão enviadas até você entrar novamente.', 'Desconectar')) { await signOut(); toast('Desconectado'); } },
   syncnow: () => syncNow(),
   wipe: async () => {
+    if (syncEnabled()) return wipeSynced();
     if (!await confirmSheet('Apagar todos os dados?', 'Planejamento e histórico deste aparelho serão removidos permanentemente. Recomendamos exportar um backup antes.', 'Apagar tudo', true)) return;
-    await wipe(); toast('Dados apagados'); location.hash = 'dash';
+    await eraseData(wipe); wiped('Dados apagados');
   },
 });

@@ -8,6 +8,7 @@ import { state, reloadFrom, subscribe } from './store.js';
 const CFG = globalThis.FIT_CONFIG || {};
 const TABLE = 'pp_records';
 export const sync = { available: !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY), user: null, busy: false, error: '', last: null, pending: 0 };
+let running = null, paused = false; // sincronização em curso; bloqueio enquanto os dados são apagados
 let sb = null, clientPending = null, initPending = null, timer = 0, watching = false, notify = () => {};
 function watch() {
   if (watching) return;
@@ -33,6 +34,8 @@ async function client() {
   }
   return clientPending;
 }
+/* Esquece até onde este aparelho já leu a nuvem; a próxima sincronização busca tudo. */
+function forgetPosition() { Object.keys(localStorage).filter(k => k.startsWith('pd_sync_last_')).forEach(k => localStorage.removeItem(k)); }
 const lastKey = () => 'pd_sync_last_' + sync.user.id;
 /* Tipos aceitos por bancos criados com o schema.sql antigo e os incluídos depois. */
 const LATER_STORES = ['measures', 'layers'];
@@ -70,6 +73,7 @@ export async function signIn(email, password, create = false) {
   if (r.error) throw new Error(friendly(r.error));
   if (!r.data.session) return 'confirm';
   localStorage.setItem('pd_sync_on', '1');
+  forgetPosition(); // ao entrar, confere a nuvem inteira: o aparelho pode ter sido apagado
   set({ user: r.data.session.user, error: '' });
   watch();
   await syncNow();
@@ -81,6 +85,38 @@ export async function signOut() {
   set({ user: null, error: '', last: null });
 }
 
+/* ---------- apagar tudo ---------- */
+export const syncEnabled = () => !!localStorage.getItem('pd_sync_on');
+/* Alterações que ainda não chegaram à nuvem, depois de uma última tentativa de envio. */
+export async function pendingAfterSync() {
+  if (running) await running;
+  await syncNow();
+  await countPending();
+  return sync.pending;
+}
+/* Apaga os dados sem que uma sincronização em curso os traga de volta.
+   cloud: também esvazia os registros da conta (os outros aparelhos conectados recebem a exclusão).
+   A nuvem vem primeiro: se ela falhar, nada é apagado aqui. Sem cloud, desconecta a conta,
+   e os dados da nuvem voltam quando a pessoa entrar de novo. */
+export async function eraseData(wipeLocal, { cloud = false } = {}) {
+  paused = true;
+  try {
+    clearTimeout(timer);
+    if (running) await running;
+    if (cloud) {
+      const c = await client();
+      const { data, error } = await c.auth.getSession();
+      if (error) throw new Error(friendly(error));
+      if (!sync.user || data?.session?.user?.id !== sync.user.id) throw new Error('Sua conta foi desconectada. Entre de novo para apagar a nuvem.');
+      const r = await c.from(TABLE).update({ deleted: true, data: null, client_updated_at: Date.now() }).eq('user_id', sync.user.id);
+      if (r.error) throw new Error(friendly(r.error));
+    } else if (syncEnabled()) await signOut();
+    await wipeLocal();
+    forgetPosition();
+    set({ pending: 0, last: null, error: '' });
+  } finally { paused = false; }
+}
+
 async function countPending() { set({ pending: (await db.outbox()).length }); }
 
 function localRecord(store, id) {
@@ -88,8 +124,11 @@ function localRecord(store, id) {
   if (store === 'days') return state.days[id] || null;
   return state[store].find(x => x.id === id) || null;
 }
-export async function syncNow() {
-  if (!sync.user || sync.busy || !navigator.onLine) return;
+export function syncNow() {
+  if (!sync.user || sync.busy || paused || !navigator.onLine) return Promise.resolve();
+  return running = runSync().finally(() => { running = null; });
+}
+async function runSync() {
   set({ busy: true, error: '' });
   try {
     const c = await client();

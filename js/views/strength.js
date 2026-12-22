@@ -1,8 +1,8 @@
 /* Musculação — fichas, biblioteca essencial (125), registros e evolução com dados reais. */
-import { state, templatesFor, sourceFor } from '../store.js';
-import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, dayView, findLinked, linkKey } from '../model.js';
-import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonth, fmtMonthLong, WD_SHORT, WD_LETTER, weekday, range, num } from '../util.js';
-import { icon, card, stat, pageHead, empty, daysLabel, confirmSheet, toast } from '../ui.js';
+import { state, templatesFor, sourceFor, moveItem } from '../store.js';
+import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, dayView, findLinked, linkKey, pendingThisWeek } from '../model.js';
+import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonth, fmtMonthLong, fmtFull, WD_SHORT, WD_LETTER, weekday, range, num } from '../util.js';
+import { icon, card, stat, pageHead, empty, daysLabel, confirmSheet, openSheet, closeSheet, toast, $ } from '../ui.js';
 import { columns, line, hbars, heat } from '../charts.js';
 import { on, go } from '../nav.js';
 import { listDrafts, getDraft, dropDraft, draftKey } from '../draft.js';
@@ -111,7 +111,19 @@ export function render() {
 addEventListener('pd:exchart', e => { view.tab = 'evolucao'; view.ex = e.detail; go('musculacao'); });
 on({
   trainday: el => { const t = today(), it = dayView(state, t).items.find(i => i.id === el.dataset.id); if (it) openSession(t, it); },
-  trainficha: el => { const f = templatesFor('strength').find(x => x.id === el.dataset.id); if (f) startTemplate(f); },
+  trainficha: el => {
+    const f = templatesFor('strength').find(x => x.id === el.dataset.id);
+    if (!f) return;
+    const t = today(), from = pendingThisWeek(state, f.id, t);
+    if (!from || getDraft(linkKey(from, f.id))) return startTemplate(f);
+    // O treino está pendente em outro dia da semana: mover evita que ele continue pendente lá.
+    openSheet('Mover para hoje?', `<p class="muted">“${esc(f.name)}” está no planejamento de ${esc(fmtFull(from).toLowerCase())}. Mover muda só esta semana.</p>`, {
+      submitLabel: 'Mover para hoje',
+      secondary: '<button type="button" class="btn ghost" id="as-extra">Fazer como extra</button>',
+      onOpen: () => { $('#as-extra').onclick = () => startTemplate(f); },
+      onSubmit: async () => { const it = await moveItem(from, t, f.id); closeSheet(true); openSession(t, it); return false; },
+    });
+  },
   trainresume: el => resumeSession(el.dataset.k),
   traindrop: async el => {
     if (!await confirmSheet('Descartar treino em andamento?', 'As séries anotadas e ainda não salvas serão apagadas.', 'Descartar', true)) return;
