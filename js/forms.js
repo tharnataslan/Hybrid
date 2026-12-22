@@ -8,12 +8,13 @@ import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, ic
 import { loadExercises, searchExercises, loadTaco, findFood, nutrientTotals, MAIN_NUTRIENTS, TIMED_EXERCISES, TACO_CITATION } from './catalog.js';
 import { go } from './nav.js';
 import { draftKey, getDraft, putDraft, dropDraft } from './draft.js';
+import { mountRest } from './rest.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- textos de planejamento ---------- */
 export const repsText = s => s.reps == null ? '' : s.repsMax != null && s.repsMax > s.reps ? `${s.reps}–${s.repsMax}` : `${s.reps}`;
-export const setPlanText = s => [repsText(s) ? repsText(s) + ' rep' : '', s.load != null ? num(s.load, 2) + ' kg' : ''].filter(Boolean).join(' × ') || 'livre';
+export const setPlanText = s => [s.sec != null ? s.sec + ' s' : repsText(s) ? repsText(s) + ' rep' : '', s.load != null ? num(s.load, 2) + ' kg' : ''].filter(Boolean).join(' × ') || 'livre';
 export function blockText(b) {
   const one = [b.distM ? (b.distM >= 1000 ? num(b.distM / 1000, 2) + ' km' : b.distM + ' m') : '', b.durSec ? fmtDuration(b.durSec) : ''].filter(Boolean).join(' / ');
   const rec = b.rec ? ` · rec. ${[b.rec.distM ? b.rec.distM + ' m' : '', b.rec.durSec ? fmtDuration(b.rec.durSec) : ''].filter(Boolean).join(' / ')}` : '';
@@ -38,8 +39,9 @@ export function wireExSearch(root, onPick) {
 
 /* ---------- sessão de musculação ---------- */
 const newSet = () => ({ id: uid(), type: 'normal', pReps: null, pRepsMax: null, pLoad: null, reps: null, load: null, done: false });
-const toLog = exercises => (exercises || []).map(e => ({ id: e.id || uid(), ex: e.ex || null, name: e.name, muscle: e.muscle || '', sets: (e.sets || []).map(s => ({ id: s.id || uid(), type: s.type || 'normal', pReps: s.reps ?? null, pRepsMax: s.repsMax ?? null, pLoad: s.load ?? null, reps: null, load: null, done: false })) }));
+const toLog = exercises => (exercises || []).map(e => ({ id: e.id || uid(), ex: e.ex || null, name: e.name, muscle: e.muscle || '', sets: (e.sets || []).map(s => ({ id: s.id || uid(), type: s.type || 'normal', pReps: s.reps ?? null, pRepsMax: s.repsMax ?? null, pLoad: s.load ?? null, ...(s.sec != null ? { pSec: s.sec } : {}), reps: null, load: null, done: false })) }));
 const hasRealSets = r => !!r && Array.isArray(r.log) && r.log.some(e => e.sets.some(isRealSet));
+const isTimed = e => TIMED_EXERCISES.has(e.ex);
 const inputNum = x => x == null || Number.isNaN(x) ? '' : String(x).replace('.', ',');
 
 /* Abre a sessão vinculada ao item planejado do dia (ou cria em memória a partir da ficha). */
@@ -81,35 +83,35 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
   const prevCache = new Map();
   const prevOf = e => { const k = exKey(e) + '|' + r.date; if (!prevCache.has(k)) prevCache.set(k, previousSets(state, exKey(e), r.date)); return prevCache.get(k); };
   const prevSet = (e, si) => previousFor(prevOf(e), e.sets, si);
-  const prevText = (s, timed) => [s.load != null ? num(s.load, 2) + ' kg' : '', s.reps != null && !timed ? (s.load != null ? s.reps : s.reps + ' rep') : ''].filter(Boolean).join(' × ');
+  const prevText = (s, timed) => [s.load != null ? num(s.load, 2) + ' kg' : '', timed ? (s.sec != null ? s.sec + ' s' : '') : s.reps != null ? (s.load != null ? s.reps : s.reps + ' rep') : ''].filter(Boolean).join(' × ');
   const planText = e => {
     const out = [];
     for (const s of e.sets) {
-      if (s.pReps == null && s.pLoad == null) continue;
-      const t = (s.type === 'warmup' ? 'aquec. ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad });
+      if (s.pReps == null && s.pLoad == null && s.pSec == null) continue;
+      const t = (s.type === 'warmup' ? 'aquec. ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad, sec: s.pSec });
       if (out.length && out[out.length - 1].t === t) out[out.length - 1].n++; else out.push({ t, n: 1 });
     }
     return out.map(x => `${x.n}× ${x.t}`).join(' · ');
   };
   const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(x => x.type === 'warmup').length); };
   const setRow = (e, ei, s, si) => {
-    const timed = TIMED_EXERCISES.has(e.ex);
+    const timed = isTimed(e);
     const pv = prevSet(e, si), pt = pv ? prevText(pv, timed) : '';
     const who = `${esc(e.name)}, série ${si + 1}`;
     return `<div class="set${s.type === 'warmup' ? ' warm' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
       <span class="set-t" title="${SET_TYPES[s.type]}">${setName(e, si)}</span>
       ${pt && editable ? `<button type="button" class="set-p" data-f="prev" aria-label="Repetir o último: ${esc(pt)}. ${who}">${esc(pt)}</button>` : `<span class="set-p">${esc(pt) || '–'}</span>`}
       <input class="set-i" data-f="load" inputmode="decimal" autocomplete="off" placeholder="kg" value="${inputNum(s.load)}" ${dis} aria-label="Peso usado (kg). ${who}">
-      ${timed ? '<span class="set-i muted sm" title="Exercício de tempo">tempo</span>' : `<input class="set-i" data-f="reps" inputmode="numeric" autocomplete="off" placeholder="rep" value="${inputNum(s.reps)}" ${dis} aria-label="Repetições feitas. ${who}">`}
+      ${timed ? `<input class="set-i" data-f="sec" inputmode="numeric" autocomplete="off" placeholder="seg" value="${inputNum(s.sec)}" ${dis} aria-label="Tempo feito (segundos). ${who}">` : `<input class="set-i" data-f="reps" inputmode="numeric" autocomplete="off" placeholder="rep" value="${inputNum(s.reps)}" ${dis} aria-label="Repetições feitas. ${who}">`}
       <button type="button" class="check sm${s.done ? ' on' : ''}" data-f="done" ${dis} role="checkbox" aria-checked="${s.done}" aria-label="Série feita. ${who}">${icon('check', 15, 2.6)}</button>
     </div>`;
   };
   const exBlock = (e, ei) => {
     const plan = planText(e), pv = prevOf(e);
     return `<section class="exb" data-ei="${ei}">
-      <div class="exb-h"><div><b>${esc(e.name)}</b>${e.muscle ? `<span class="muted sm"> · ${esc(e.muscle)}</span>` : ''}${plan ? `<p class="muted sm" data-plan>Planejado: ${esc(plan)}</p>` : ''}${TIMED_EXERCISES.has(e.ex) ? '<p class="muted sm">Exercício de tempo: anote a duração na observação (não é registrada como repetição).</p>' : ''}</div>
+      <div class="exb-h"><div><b>${esc(e.name)}</b>${e.muscle ? `<span class="muted sm"> · ${esc(e.muscle)}</span>` : ''}${plan ? `<p class="muted sm" data-plan>Planejado: ${esc(plan)}</p>` : ''}</div>
       ${editable ? `<button type="button" class="icon-btn sm" data-rmex="${ei}" aria-label="Remover ${esc(e.name)} desta sessão">${icon('trash', 15)}</button>` : ''}</div>
-      <div class="set head"><span>Série</span><span>${pv ? 'Último ' + fmtShort(pv.date) : 'Último'}</span><span>Peso</span><span>Rep</span><span>Feita</span></div>
+      <div class="set head"><span>Série</span><span>${pv ? 'Último ' + fmtShort(pv.date) : 'Último'}</span><span>Peso</span><span>${isTimed(e) ? 'Seg' : 'Rep'}</span><span>Feita</span></div>
       ${e.sets.map((s, si) => setRow(e, ei, s, si)).join('')}
       ${editable ? `<button type="button" class="linkbtn" data-addset="${ei}">${icon('plus', 13)} Série</button>` : ''}
     </section>`;
@@ -129,7 +131,16 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     if (f.name) r.name = f.name.value.trim();
     r.minutes = f.minutes.value; r.notes = f.notes.value;
   };
-  let original = '', warned = false;
+  let original = '', warned = false, rest = null;
+  // Descanso: começa uma vez por série concluída e não aparece depois da última.
+  // Guarda a própria série: os ids só são únicos dentro de cada exercício.
+  const rested = new Set(log.flatMap(e => e.sets).filter(s => s.done));
+  let resting = null;
+  const startRest = s => {
+    rested.add(s); resting = s;
+    if (!rest) return;
+    if (log.some(e => e.sets.some(x => !x.done))) rest.start(); else rest.stop();
+  };
   const snapshot = f => { readBack(f); return JSON.stringify(r, (k, v) => Number.isNaN(v) ? 'inválido' : v); };
   const changed = f => {
     $('#set-prog', f).textContent = progress();
@@ -140,14 +151,14 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
   const wire = f => {
     $$('.set[data-ei]', f).forEach(el => {
       const e = log[+el.dataset.ei], si = +el.dataset.si, s = e.sets[si];
-      const timed = TIMED_EXERCISES.has(e.ex);
+      const timed = isTimed(e), goal = timed ? 'sec' : 'reps';
       const c = $('[data-f=done]', el), pv = $('[data-f=prev]', el);
       const setDoneUI = on => { s.done = on; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on)); el.classList.toggle('on', on); };
       // Repete a última execução só por toque da pessoa, e sempre visível nos campos.
       const usePrev = () => {
         const p = prevSet(e, si);
         if (!p) return;
-        s.load = p.load; if (!timed) s.reps = p.reps;
+        s.load = p.load; if (timed) { if (p.sec != null) s.sec = p.sec; } else s.reps = p.reps;
         $$('input[data-f]', el).forEach(x => { x.value = inputNum(s[x.dataset.f]); });
       };
       $$('input[data-f]', el).forEach(x => {
@@ -155,12 +166,18 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
         x.addEventListener('input', () => {
           s[x.dataset.f] = parseNum(x.value);
           if (x.value.trim()) setDoneUI(true);
-          else if (s.load == null && s.reps == null) setDoneUI(false);
+          else if (s.load == null && s.reps == null && s.sec == null) setDoneUI(false);
           changed(f);
         });
+        // Ao digitar, a série termina quando as repetições (ou o tempo) são confirmadas.
+        if (x.dataset.f === goal) x.addEventListener('change', () => { if (s.done && !rested.has(s)) startRest(s); });
       });
-      if (pv) pv.onclick = () => { usePrev(); setDoneUI(true); changed(f); };
-      if (c) c.onclick = () => { if (!s.done && s.load == null && s.reps == null) usePrev(); setDoneUI(!s.done); changed(f); };
+      if (pv) pv.onclick = () => { usePrev(); setDoneUI(true); changed(f); if (!rested.has(s)) startRest(s); };
+      if (c) c.onclick = () => {
+        if (!s.done && s.load == null && s.reps == null && s.sec == null) usePrev();
+        setDoneUI(!s.done); changed(f);
+        if (s.done) startRest(s); else { rested.delete(s); if (rest && resting === s) rest.stop(); }
+      };
     });
     $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); log[+b.dataset.addset].sets.push(newSet()); rerender(f); });
     $$('[data-rmex]', f).forEach(b => b.onclick = () => { readBack(f); log.splice(+b.dataset.rmex, 1); rerender(f); });
@@ -184,6 +201,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
       if (!r.name) return 'Informe o nome do treino.';
       for (const e of log) for (const s of e.sets) {
         if (Number.isNaN(s.load) || (s.load != null && (s.load < 0 || s.load > 2000))) return `${e.name}: peso inválido.`;
+        if (Number.isNaN(s.sec) || (s.sec != null && (s.sec < 1 || s.sec > 3600 || !Number.isInteger(s.sec)))) return `${e.name}: use o tempo em segundos inteiros, de 1 a 3600.`;
         if (Number.isNaN(s.reps) || (s.reps != null && (s.reps < 0 || s.reps > 1000 || !Number.isInteger(s.reps)))) return `${e.name}: repetições inválidas.`;
       }
       const minutes = parseNum(r.minutes);
@@ -191,14 +209,16 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
       const out = { ...r, minutes: minutes != null ? Math.round(minutes) : null, notes: String(r.notes || '').trim(), log, quick: false };
       await saveRecord('strength', out);
       // O andamento só é apagado depois que a gravação deu certo.
+      if (rest) rest.stop();
       if (keep) { dropDraft(draftKey(r)); dispatchEvent(new Event('pd:render')); }
       const first = log.find(e => e.sets.some(s => isRealSet(s) && s.type !== 'warmup'));
-      const blank = log.reduce((n, e) => n + (TIMED_EXERCISES.has(e.ex) ? 0 : e.sets.filter(s => s.done && !isRealSet(s)).length), 0);
-      toast((planned && !isDone ? 'Treino salvo e concluído' : 'Treino salvo') + (blank ? ` · ${blank} série${blank > 1 ? 's' : ''} sem peso nem repetições fora do gráfico` : ''),
+      const blank = log.reduce((n, e) => n + e.sets.filter(s => s.done && !isRealSet(s)).length, 0);
+      toast((planned && !isDone ? 'Treino salvo e concluído' : 'Treino salvo') + (blank ? ` · ${blank} série${blank > 1 ? 's' : ''} sem valores fora do gráfico` : ''),
         first ? { action: { label: 'Ver gráfico', fn: () => dispatchEvent(new CustomEvent('pd:exchart', { detail: exKey(first) })) } } : {});
     } : null,
     secondary: r.id && !planned && !extra ? `<button type="button" class="icon-btn danger" id="del-rec" aria-label="Excluir registro">${icon('trash', 19)}</button>` : '',
     onOpen: f => {
+      if (keep && r.date === today()) rest = mountRest(f, draftKey(r));
       wire(f);
       // Enter no teclado não encerra o treino por engano.
       f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } });
@@ -220,11 +240,11 @@ export function openRunForm(rec = null) {
   const r = rec ? clone(rec) : { id: '', date: today(), title: '', type: 'rodagem_leve', km: null, sec: null, hr: null, rpe: null, notes: '', link: null };
   runSheet(r, { editable: true, extra: !rec });
 }
-function runSheet(r, { planned = null, editable = true, extra = false, isDone = false }) {
+export function runSheet(r, { planned = null, editable = true, extra = false, isDone = false, intro = '', onReady, onSaved }) {
   const dis = editable ? '' : 'disabled';
   const plan = planned ? `<div class="plan-box"><b>${esc(RUN_TYPES[planned.type] || planned.title)}</b><span>${[planned.km ? 'Distância planejada ' + num(planned.km, 2) + ' km' : '', planned.pace ? 'ritmo-alvo ' + fmtPace(planned.pace) + '/km' : ''].filter(Boolean).join(' · ') || 'Sem distância ou ritmo definidos'}</span>${(planned.blocks || []).map(b => `<span>${esc(blockText(b))}</span>`).join('')}${planned.notes ? `<span>${esc(planned.notes)}</span>` : ''}</div>` : '';
   openSheet(extra ? 'Registrar corrida' : esc(r.title || 'Corrida'), `
-    ${plan}
+    ${intro}${plan}
     ${!planned ? `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div>${field('Nome', inp('title', r.title, 'maxlength="100" placeholder="Opcional"'))}` : ''}
     <p class="eyebrow">Realizado</p>
     <div class="grid2">${field('Distância (km)', inp('km', r.km ?? '', `inputmode="decimal" placeholder="ex.: 5,2" ${dis}`))}${field('Tempo total', inp('time', r.sec ? fmtDuration(r.sec) : '', `${TIME_MASK} placeholder="ex.: 28:30" ${dis}`))}</div>
@@ -232,11 +252,12 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
     <div class="grid2">${field('FC média (bpm)', inp('hr', r.hr ?? '', `inputmode="numeric" placeholder="Opcional" ${dis}`))}${field('Esforço percebido', `<select name="rpe" ${dis}><option value="">Opcional</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option ${r.rpe === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
     ${field('Observação', area('notes', r.notes, `maxlength="1000" placeholder="Opcional" ${dis}`))}`, {
     submitLabel: planned && !isDone ? 'Salvar e concluir' : 'Salvar',
-    secondary: r.id && !planned ? `<button type="button" class="btn ghost danger" id="del-rec">Excluir</button>` : '',
+    secondary: r.id && !planned && !intro ? `<button type="button" class="btn ghost danger" id="del-rec">Excluir</button>` : '',
     onOpen: f => {
       const upd = () => { const km = parseNum(f.km.value), s = parseDuration(f.time.value); $('#pace-out').textContent = km > 0 && s > 0 ? `Ritmo calculado: ${fmtPace(s / km)} /km` : ''; };
       f.km.addEventListener('input', upd); f.time.addEventListener('input', upd); upd();
       const d = $('#del-rec'); if (d) d.onclick = () => removeRecord('runs', r.id);
+      if (onReady) onReady(f);
     },
     onSubmit: editable ? async (f, fd) => {
       const date = planned ? r.date : fd.get('date');
@@ -250,6 +271,7 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
       if (!planned) { out.type = fd.get('type'); out.title = String(fd.get('title') || '').trim() || RUN_TYPES[out.type]; }
       await saveRecord('runs', out);
       toast(planned && !isDone ? 'Corrida salva e concluída' : 'Corrida salva');
+      if (onSaved) onSaved(out);
     } : null,
   });
 }

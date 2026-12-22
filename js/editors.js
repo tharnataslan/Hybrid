@@ -50,10 +50,13 @@ export function editStrength(id) {
   const exs = s.exercises;
   const ui = { open: exs.length ? 0 : -1, reorder: false, adding: !exs.length, notes: new Set() };
   const badge = (e, st, si) => st.type === 'normal' ? String(e.sets.slice(0, si + 1).filter(x => x.type === 'normal').length) : SET_BADGE[st.type];
+  const goalCell = (e, st) => TIMED_EXERCISES.has(e.ex)
+    ? `<input class="cell" data-k="sec" inputmode="numeric" value="${st.sec ?? ''}" placeholder="–" aria-label="Tempo planejado (segundos)">`
+    : `<div class="rr"><input class="cell" data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="–" aria-label="Repetições (mínimo ou exato)"><span>a</span><input class="cell" data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="–" aria-label="Repetições (máximo da faixa, opcional)"></div>`;
   const setRow = (e, ei, st, si) => `<div class="sgrid" data-ei="${ei}" data-si="${si}">
       <button type="button" class="sbadge t-${st.type}" data-stype="${ei}:${si}" aria-label="Série ${si + 1}: ${SET_TYPES[st.type]}. Toque para alterar o tipo">${badge(e, st, si)}</button>
       <input class="cell" data-k="load" inputmode="decimal" value="${st.load ?? ''}" placeholder="–" aria-label="Carga planejada (kg)">
-      <div class="rr"><input class="cell" data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="–" aria-label="Repetições (mínimo ou exato)"><span>a</span><input class="cell" data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="–" aria-label="Repetições (máximo da faixa, opcional)"></div>
+      ${goalCell(e, st)}
       ${kebab(`data-setmenu="${ei}:${si}"`, 'Opções da série')}
     </div>${st.note || ui.notes.has(st.id) ? `<div class="snote" data-ei="${ei}" data-si="${si}"><input data-k="note" value="${esc(st.note || '')}" maxlength="1000" placeholder="Observação da série"></div>` : ''}`;
   const exCard = (e, ei) => {
@@ -61,8 +64,7 @@ export function editStrength(id) {
     if (ei !== ui.open) return `<button type="button" class="ecard exc mini" data-openex="${ei}"><span class="exc-t"><h3>${esc(e.name)}</h3><p>${plural(e.sets.length, 'série planejada', 'séries planejadas')}</p></span>${icon('right', 18)}</button>`;
     return `<section class="ecard exc" data-ei="${ei}">
       <div class="exc-h"><div class="exc-t"><h3>${esc(e.name)}</h3>${e.muscle ? `<p>${esc(e.muscle)}</p>` : ''}</div>${kebab(`data-exmenu="${ei}"`, 'Opções do exercício')}</div>
-      ${TIMED_EXERCISES.has(e.ex) ? '<p class="muted sm">Exercício de tempo: anote a duração na observação da série; repetições não representam segundos.</p>' : ''}
-      <div class="sgrid head"><span>Série</span><span>Carga (kg)</span><span>Repetições</span><span></span></div>
+      <div class="sgrid head"><span>Série</span><span>Carga (kg)</span><span>${TIMED_EXERCISES.has(e.ex) ? 'Tempo (s)' : 'Repetições'}</span><span></span></div>
       ${e.sets.map((st, si) => setRow(e, ei, st, si)).join('')}
       <button type="button" class="btn addbtn" data-addset="${ei}">${icon('plus', 16, 2.2)} Adicionar série</button>
       <p class="legend">A = aquecimento · F = até a falha</p>
@@ -130,10 +132,12 @@ export function editStrength(id) {
       if (!name) return 'Informe o nome do treino.';
       if (!s.days.length) return 'Selecione ao menos um dia da semana.';
       for (const e of exs) for (const st of e.sets) {
-        if ([st.reps, st.repsMax, st.load].some(x => Number.isNaN(x))) return `${e.name}: use apenas números.`;
+        if ([st.reps, st.repsMax, st.load, st.sec].some(x => Number.isNaN(x))) return `${e.name}: use apenas números.`;
         if (st.reps != null && (st.reps < 1 || !Number.isInteger(st.reps))) return `${e.name}: repetições devem ser inteiros positivos.`;
         if (st.repsMax != null && (st.reps == null || st.repsMax < st.reps || !Number.isInteger(st.repsMax))) return `${e.name}: o máximo da faixa deve ser maior ou igual ao mínimo.`;
         if (st.load != null && st.load < 0) return `${e.name}: carga inválida.`;
+        if (st.sec != null && (st.sec < 1 || st.sec > 3600 || !Number.isInteger(st.sec))) return `${e.name}: use o tempo em segundos inteiros, de 1 a 3600.`;
+        if (st.sec != null) st.reps = st.repsMax = null;
       }
       const groups = [...new Set(exs.map(e => muscleGroupOf(e.muscle)).filter(Boolean))];
       await commitTemplates('strength', list => upsert(list, { ...s, id: s.id || uid(), name, groups: groups.length ? groups : s.groups, exercises: exs }), id ? 'Treino atualizado' : 'Treino criado');

@@ -192,17 +192,6 @@ async function runSync() {
   }
 }
 
-/* Importa corridas e treinos das tabelas do app anterior (Fitness Tracker). */
-export async function fetchLegacyCloud() {
-  const c = await client();
-  const get = async t => { const { data, error } = await c.from(t).select('*'); if (error) throw new Error(friendly(error)); return data; };
-  const [runs, logs, items] = await Promise.all([get('runs'), get('workout_logs'), get('workout_log_items').catch(() => [])]);
-  return {
-    runs: runs.map(r => ({ id: r.id, date: r.run_date, km: r.km, sec: r.duration_s, type: r.run_type, notes: r.notes })),
-    log: logs.map(l => ({ id: l.id, date: l.log_date, split: l.split_name, items: items.filter(i => i.log_id === l.id).map(i => ({ name: i.name })) })),
-  };
-}
-
 /* Sessão da integração Garmin: espera a restauração inicial e não confunde
    falha de rede com logout. Nunca inicia login nem envia corridas. */
 function garminAuthError(error) {

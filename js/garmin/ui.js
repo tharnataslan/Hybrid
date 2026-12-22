@@ -28,7 +28,7 @@ const STATUS_MSG = {
   ready: 'Pronto para enviar ao Garmin.',
 };
 
-async function api(path, body, { refresh = false } = {}) {
+export async function api(path, body, { refresh = false } = {}) {
   const auth = await garminSession({ refresh });
   if (auth.state !== 'ready') return { status: 0, data: { state: auth.state }, local: true };
   const token = auth.token;

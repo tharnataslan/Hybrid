@@ -6,14 +6,14 @@ Aplicativo web instalável (PWA), pensado para o iPhone, sem etapa de build e se
 Funciona offline e guarda os dados no próprio aparelho (IndexedDB). A sincronização com a nuvem (Supabase) é **opcional**.
 
 ## Filosofia
-**Planejamento completo. Execução simples. Análise objetiva.** O planejamento mensal é preparado no Claude, importado por arquivo JSON e executado como um checklist diário. Sem IA no app, sem recomendações automáticas, sem GPS e sem integrações automáticas (a única integração é o envio manual e opcional de corridas para Garmin).
+**Planejamento completo. Execução simples. Análise objetiva.** O planejamento mensal é preparado no Claude, importado por arquivo JSON e executado como um checklist diário. Sem IA no app, sem recomendações automáticas, sem GPS e sem integrações automáticas (a única integração é a do Garmin, opcional e manual: enviar as corridas planejadas e buscar as feitas).
 
 ## Áreas (seis destinos)
 
 | Aba | O que faz |
 |---|---|
 | **Hoje** | Data, progresso e checklist na ordem Alimentação → Musculação → Corrida → Hidratação → Hábitos. Um toque no círculo conclui (com desfazer); tocar no nome abre o registro detalhado opcional. Itens concluídos descem para o fim da seção. Grade semanal compacta (realizado / planejado por categoria). |
-| **Planejar** | Botão principal *Importar planejamento* (selecionar → conferir prévia → confirmar), calendário do mês, planejamentos importados e atalhos para os editores. Exporta os catálogos (IDs oficiais) para o Claude. |
+| **Planejar** | Botão principal *Importar planejamento* (selecionar → conferir prévia → confirmar), calendário do mês, planejamentos importados e atalhos para os editores. |
 | **Musculação** | Treinar (peso e repetições de cada série, com o último valor usado em cinza ao lado; o andamento fica guardado no aparelho até salvar), fichas (exercícios e séries: aquecimento, normal, até a falha; repetição exata ou faixa; carga), biblioteca essencial de 125 exercícios + personalizados, registros e evolução (frequência, séries, grupos, carga/repetições por exercício, recordes). |
 | **Corrida** | Planejamento com os 7 tipos, distância (m/km), ritmo-alvo e blocos; registro de distância, tempo, ritmo calculado, FC e esforço; km semanais, ritmo e planejado × realizado. |
 | **Alimentação** | Refeições com alimentos da TACO 4ª ed. (597 alimentos, por 100 g) e quantidades; aderência semanal e por refeição; banco alimentar com os valores publicados (Tr/NA/não analisado não viram zero). |
@@ -27,8 +27,13 @@ Contrato oficial em `docs/HYBRID_PROTOCOLO_IMPORTACAO_V1.md`, esquema em `data/i
 - `plano_id + revisao`: mesmo conteúdo não duplica; mesma revisão com conteúdo diferente é conflito; revisão antiga é recusada.
 - Editar uma ficha/refeição/corrida importada cria uma nova camada a partir de hoje (ou amanhã), sem reescrever o passado.
 
+## Resumo do mês para o Claude
+**Planejar → Exportar resumo do mês para o Claude**: escolha o período (padrão: 31 dias até hoje), confira os totais e gere um `.txt` com treinos, cargas, corridas, refeições cumpridas, água, hábitos, medidas e observações. No celular abre o menu de compartilhar; no computador, baixa. Só lê os registros (`js/resumo.js`), não inclui nome, nascimento nem conta, e separa planejado, feito e sem registro.
+
 ## Enviar corridas para Garmin (opcional)
 Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das corridas planejadas de um período e envio, após confirmação, ao Intervals.icu (que repassa ao Garmin Connect e ao relógio). Desligada por padrão; a chave fica só no servidor (função na Vercel) e apenas o proprietário autenticado pode enviar. Configuração, uso, desativação e limitações em `docs/GARMIN.md`.
+
+No sentido contrário, **Corrida → Registros → Buscar corridas do relógio** lê as corridas feitas (distância, tempo e FC média) para você conferir e salvar, sem duplicar as já registradas.
 
 ## Como funciona o armazenamento
 
@@ -41,7 +46,8 @@ Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das cor
 - As estatísticas só consideram dias a partir do início de uso até hoje; gráficos sem dados mostram um estado vazio.
 - **Backup**: Ajustes → *Exportar backup* gera um JSON completo; *Importar backup* mostra a data do arquivo e pede confirmação: o que está no backup substitui a versão atual; o que só existe no aparelho continua.
 - **Apagar tudo**: com a sincronização ligada, escolhe-se entre só este aparelho (a conta é desconectada e os dados voltam ao entrar de novo) e aparelho e nuvem (a exclusão chega aos outros aparelhos). Sem rotina, *Já uso o Hybrid: recuperar dados* abre os Ajustes para entrar na conta ou importar um backup.
-- **Dados do app anterior** (Fitness Tracker): corridas e treinos do cache local são importados automaticamente ao criar a rotina; com a sincronização ativa, *Importar do app anterior* traz também as tabelas antigas do Supabase. Reimportar não duplica.
+- **Catálogos para o Claude**: Ajustes → *Exportar catálogos para o Claude* gera o arquivo com os IDs oficiais de exercícios e alimentos.
+- **Dados do app anterior** (Fitness Tracker): corridas e treinos do cache local são importados automaticamente ao criar a rotina. Os registros já importados continuam no histórico.
 
 ### Sincronização opcional (Supabase)
 Sem ela, **os dados ficam só neste aparelho e não são compartilhados entre dispositivos**.
@@ -85,7 +91,10 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: primeira abertura com importação, ordem das seções, conclusão em um toque com desfazer, conclusão rápida sem dados fictícios, registro detalhado sem duplicar, hidratação, grade semanal, reimportação idêntica, persistência, corrida com blocos, biblioteca, edição de ficha importada, TACO, medidas e navegação.
 - `node tests/storage.e2e.mjs` — falhas de gravação e de abertura do banco (conexão fechada, interrupção, falta de espaço), sem perder nem trocar dados.
 - `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
+- `node tests/relogio.e2e.mjs` — corridas trazidas do relógio com servidor simulado (conferência, sem duplicar, erros).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
+- `node tests/semana.e2e.mjs` — nomes curtos, pranchas por tempo, contador de descanso, resumo da semana e tamanho das áreas de toque.
+- `node tests/resumo.e2e.mjs` — resumo para o Claude: prévia, período, arquivo e compartilhamento, sem alterar os dados.
 - `node tests/correcoes.e2e.mjs` — tempo digitado só com números, confirmação do backup e treino movido para hoje.
 
 ## Limitações conhecidas
@@ -93,5 +102,6 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - Conflito na sincronização é resolvido por registro: se o mesmo dia for marcado em dois aparelhos offline, prevalece o último a sincronizar.
 - Sem sincronização, apagar os dados do site no Safari ou desinstalar o app remove o histórico — exporte backups periodicamente.
 - Dias personalizados no futuro guardam a versão completa do dia; uma mudança posterior na rotina padrão não é aplicada a eles (use *Restaurar padrão*).
-- Sem notificações, sem contagem diária de alimentos e sem integrações automáticas, conforme o escopo (envio para Garmin: só manual, opcional, ver `docs/GARMIN.md`).
-- Exercícios de tempo (pranchas): o protocolo v1 não prevê duração; a sessão não registra segundos como repetições (anote na observação). Extensão pendente de aprovação.
+- Sem notificações, sem contagem diária de alimentos e sem integrações automáticas, conforme o escopo (Garmin: envio e busca só manuais, opcionais, ver `docs/GARMIN.md`).
+- Exercícios de tempo (pranchas): registrados em segundos na sessão (`sec`). O protocolo de importação 1.0 não prevê duração, então a meta de tempo é definida na ficha, dentro do app, e não vem no arquivo.
+- O contador de descanso não toca som e, no iPhone, não avisa com a tela bloqueada; ao desbloquear, mostra o tempo certo.

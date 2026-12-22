@@ -1,7 +1,9 @@
-/* Ajustes — armazenamento, backup, importação do app anterior e sincronização opcional. */
-import { state, exportData, importData, checkBackup, isConfigured, importLegacy, findLegacyLocal, wipe } from '../store.js';
+/* Ajustes — armazenamento, backup, catálogos para o Claude e sincronização opcional. */
+import { state, exportData, importData, checkBackup, isConfigured, wipe } from '../store.js';
 import { storageMode } from '../db.js';
-import { sync, signIn, signOut, syncNow, fetchLegacyCloud, syncEnabled, pendingAfterSync, eraseData } from '../sync.js';
+import { sync, signIn, signOut, syncNow, syncEnabled, pendingAfterSync, eraseData } from '../sync.js';
+import { catalogExport } from '../importer.js';
+import { loadExercises, loadTaco } from '../catalog.js';
 import { esc, today, fmtFull } from '../util.js';
 import { icon, card, pageHead, toast, confirmSheet, openSheet, closeSheet, field, inp, $ } from '../ui.js';
 import { on } from '../nav.js';
@@ -9,13 +11,12 @@ import { on } from '../nav.js';
 const MODE = { idb: 'Neste aparelho', local: 'Neste aparelho (modo de compatibilidade)', memory: 'Temporário — os dados NÃO serão mantidos' };
 
 export function render() {
-  const legacy = findLegacyLocal();
   const nDays = Object.keys(state.days).length;
   const cloud = !sync.available ? '<p class="muted sm">Sincronização não configurada.</p>'
     : sync.user ? `<p class="sm"><b>${esc(sync.user.email)}</b></p>
       <p class="muted sm">${sync.busy ? 'Sincronizando…' : sync.error ? '' : sync.last ? 'Última sincronização: ' + sync.last.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Aguardando sincronização'}${sync.pending ? ` · ${sync.pending} alteração(ões) pendente(s)` : ''}</p>
       ${sync.error ? `<p class="form-err">${esc(sync.error)}</p>` : ''}
-      <div class="row g8 wrap"><button class="btn soft" data-act="syncnow">${icon('refresh', 15)} Sincronizar agora</button><button class="btn soft" data-act="legacycloud">${icon('download', 15)} Importar do app anterior</button><button class="btn ghost" data-act="signout">Desconectar</button></div>`
+      <div class="row g8 wrap"><button class="btn soft" data-act="syncnow">${icon('refresh', 15)} Sincronizar agora</button><button class="btn ghost" data-act="signout">Desconectar</button></div>`
     : `<p class="muted sm">Opcional. Os dados continuam neste aparelho e também são copiados para a sua conta, para uso em outros aparelhos.</p>
       <form id="cloud-form" class="cloud-form" novalidate>${field('E-mail', inp('email', '', 'type="email" autocomplete="username" required'))}${field('Senha', inp('password', '', 'type="password" autocomplete="current-password" minlength="8" required'))}
       <p class="form-err" id="cloud-err">${esc(sync.error)}</p>
@@ -31,7 +32,7 @@ export function render() {
       ${storageMode() === 'memory' ? '<p class="form-err">Seu navegador bloqueou o armazenamento (modo privado?). Abra o app em uma aba normal.</p>' : ''}`)
     + card('Backup', `<p class="muted sm">Exporte todo o planejamento e histórico em um arquivo. Importar um backup não duplica registros.</p>
       <div class="row g8 wrap"><button class="btn soft" data-act="export">${icon('download', 15)} Exportar backup</button><label class="btn soft">${icon('upload', 15)} Importar backup<input type="file" accept="application/json,.json" data-act="change:import" hidden></label></div>`)
-    + (legacy ? card('Dados do app anterior', `<p class="muted sm">Encontramos ${legacy.runs.length} corrida(s) e ${legacy.log.length} treino(s) do Fitness Tracker neste aparelho.</p><button class="btn soft" data-act="legacy">${icon('download', 15)} Importar para o histórico</button>`) : '')
+    + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`
     + `</div><div class="col">`
     + card('Sincronização na nuvem', cloud)
     + card('Apagar dados', `<p class="muted sm">Remove o planejamento e todo o histórico.${syncEnabled() ? ' Você escolhe se apaga também a nuvem.' : ' Esta ação não pode ser desfeita.'}</p><button class="btn ghost danger" data-act="wipe">${icon('trash', 15)} Apagar tudo</button>`)
@@ -44,6 +45,14 @@ function download(name, text) {
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+/* Exercícios e alimentos do app, para o Claude montar o próximo planejamento. */
+async function exportCatalogs() {
+  try {
+    const [ex, taco] = await Promise.all([loadExercises(), loadTaco()]);
+    download(`hybrid-catalogos-${today()}.json`, JSON.stringify(catalogExport({ exercises: ex.list, customExercises: state.customExercises, taco: taco.list }), null, 1));
+    toast('Catálogos exportados');
+  } catch (e) { toast('Catálogos indisponíveis offline', { kind: 'err' }); }
 }
 function backupDate(data) {
   const d = new Date(data.exportedAt);
@@ -103,11 +112,7 @@ on({
       if (fresh) location.hash = 'dash';
     } catch (e) { el.value = ''; toast(e instanceof SyntaxError ? 'Arquivo inválido' : e.message, { kind: 'err' }); }
   },
-  legacy: async () => { const r = await importLegacy(findLegacyLocal()); toast(`Importados: ${r.runs} corrida(s) e ${r.strength} treino(s)`); },
-  legacycloud: async () => {
-    try { const r = await importLegacy(await fetchLegacyCloud()); toast(`Importados: ${r.runs} corrida(s) e ${r.strength} treino(s)`); }
-    catch (e) { toast('Não foi possível importar: ' + e.message, { kind: 'err' }); }
-  },
+  catexport: () => exportCatalogs(),
   signin: () => auth(false),
   signup: () => auth(true),
   signout: async () => { if (await confirmSheet('Desconectar da nuvem?', 'Os dados continuam neste aparelho. Alterações futuras não serão enviadas até você entrar novamente.', 'Desconectar')) { await signOut(); toast('Desconectado'); } },

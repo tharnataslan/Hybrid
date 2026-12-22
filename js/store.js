@@ -296,7 +296,7 @@ export function toggleTraining(date, item, on) {
   }
   return setDone(date, item.id, on, extra).then(() => findLinked(state[store], date, item.id));
 }
-export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes && r.hr == null && r.rpe == null : !r.exercises && !(r.minutes > 0) && !r.notes && !(r.log && r.log.some(e => e.sets.some(st => st.done || st.reps != null || st.load != null)));
+export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes && r.hr == null && r.rpe == null : !r.exercises && !(r.minutes > 0) && !r.notes && !(r.log && r.log.some(e => e.sets.some(st => st.done || st.reps != null || st.load != null || st.sec != null)));
 
 /* ---------- backup ---------- */
 export function exportData() {

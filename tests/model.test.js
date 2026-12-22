@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePlan, defaultPlan, generateItems, dayView, dayStats, planFor, withNewVersion, effectiveFrom, reapplyPlan, rangeStats, isTracked, fromLegacy, materialize, pendingThisWeek } from '../js/model.js';
+import { normalizePlan, defaultPlan, generateItems, dayView, dayStats, planFor, withNewVersion, effectiveFrom, reapplyPlan, rangeStats, isTracked, fromLegacy, materialize, pendingThisWeek, normalizeSet, weekSummary, exerciseHistory, previousSets, isRealSet } from '../js/model.js';
 import { blockDistanceM, plannedDistM, runSequence, recoveryMode, parseRecovery, trackDraft } from '../js/editors.js';
+import { shortFood } from '../js/catalog.js';
 import { mealAction } from '../js/views/food.js';
 import { timeMask, parseDuration, parsePace, weekStart, addDays, weekday, isValidDate, fmtDuration } from '../js/util.js';
 
@@ -189,4 +190,41 @@ test('treino pendente na semana: atraso primeiro, sem concluídos nem dias antes
   assert.equal(pendingThisWeek(s, 'a', '2026-12-22'), '2026-12-23');
   assert.equal(pendingThisWeek({ ...s, days: {}, meta: { startDate: '2026-12-22' } }, 'a', '2026-12-22'), '2026-12-23');
   assert.equal(pendingThisWeek(s, 'x', '2026-12-22'), null);
+});
+
+test('nome curto dos alimentos: só reorganiza o nome da TACO', () => {
+  for (const [full, short] of Object.entries({
+    'Frango, peito, sem pele, grelhado': 'Peito de frango', 'Pão, trigo, forma, integral': 'Pão integral', 'Ovo, de galinha, inteiro, cozido/10minutos': 'Ovo',
+    'Leite, de vaca, desnatado, pó': 'Leite desnatado', 'Carne, bovina, patinho, sem gordura, grelhado': 'Patinho', 'Batata, doce, cozida': 'Batata doce',
+    'Queijo, requeijão, cremoso': 'Requeijão', 'Laranja, pêra, suco': 'Suco de laranja', 'Coco, água de': 'Água de coco', 'Café, infusão 10%': 'Café', 'Whey protein': 'Whey protein', '': '',
+  })) assert.equal(shortFood(full), short);
+});
+
+test('tempo da série: opcional, e séries antigas continuam idênticas', () => {
+  assert.ok(!('sec' in normalizeSet({ reps: 10 })), 'sem tempo, o campo não aparece');
+  assert.equal(normalizeSet({ sec: 45 }).sec, 45);
+  assert.ok(!('sec' in normalizeSet({ sec: 0 }))); assert.ok(!('sec' in normalizeSet({ sec: 9999 })));
+  assert.ok(isRealSet({ done: true, sec: 30 })); assert.ok(!isRealSet({ done: false, sec: 30 })); assert.ok(!isRealSet({ done: true, reps: null, load: null }));
+  const plank = (date, sec) => ({ date, log: [{ ex: 'HYB-EX-293', name: 'Prancha', sets: [{ type: 'normal', done: true, load: null, reps: null, sec }] }] });
+  const s = { strength: [plank(MON, 30), plank(addDays(MON, 7), 45)] };
+  assert.deepEqual(exerciseHistory(s, 'HYB-EX-293').map(x => x.maxSec), [30, 45]);
+  assert.deepEqual(previousSets(s, 'HYB-EX-293', addDays(MON, 7)).work, [{ load: null, reps: null, sec: 30 }]);
+});
+
+test('resumo da semana: só dados informados, comparados com a sessão anterior', () => {
+  const s = mkState(basePlan());
+  const W2 = addDays(MON, 7), thu = addDays(W2, 3);
+  const lift = (date, ex, load, reps, link = 'x|y') => ({ date, link, log: [{ ex, name: ex, sets: [{ type: 'warmup', done: true, load: 200, reps: 1 }, { type: 'normal', done: true, load, reps }] }] });
+  s.measures = [{ date: MON, weight: 97 }, { date: W2, weight: 96 }, { date: thu, weight: 96.4 }, { date: thu, waist: 90 }];
+  s.strength = [lift(MON, 'a', 40, 8), lift(MON, 'b', 40, 8), lift(MON, 'c', 40, 8), lift(MON, 'e', null, 10),
+    lift(W2, 'a', 42.5, 6), lift(W2, 'b', 40, 9), lift(W2, 'c', 40, 8), lift(W2, 'd', 10, 8), lift(W2, 'e', null, 9, null)];
+  s.runs = [{ date: W2, km: 5.2, link: 'x|z' }, { date: thu, km: null, link: 'x|w' }, { date: MON, km: 9, link: null }];
+  const rec = materialize(s, W2); rec.done.s1 = 1; rec.done.r1 = 1; s.days[W2] = rec;
+  const w = weekSummary(s, W2, thu);
+  assert.deepEqual(w.training, { planned: 4, done: 2, extra: 1 });
+  assert.deepEqual(w.km, { done: 5.2, planned: 10, missing: 1 });
+  assert.deepEqual(w.load, { up: 2, compared: 4 }, 'mais peso ou mais repetições; exercício novo não entra');
+  assert.ok(Math.abs(w.weight.mean - 96.2) < 1e-9); assert.equal(w.weight.prev, 97);
+  const none = weekSummary(mkState(defaultPlan()), MON, MON);
+  assert.deepEqual([none.weight.mean, none.load.compared, none.km.done], [null, 0, 0]);
 });
