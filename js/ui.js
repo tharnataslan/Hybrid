@@ -57,7 +57,7 @@ export const daysLabel = days => days.length === 7 ? 'Todos os dias' : !days.len
    screen: editor em tela cheia (voltar, título, rodapé fixo Cancelar/Salvar), usado nas áreas
    de planejamento. Em telas largas vira um painel centralizado. */
 let sheetClose = null;
-export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false, screen = false, isDirty } = {}) {
+export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar', secondary = '', wide = false, screen = false, isDirty, cancelLabel = 'Cancelar' } = {}) {
   closeSheet(true);
   closeMenu();
   const tt = $('#toast'); if (tt) tt.classList.remove('on');
@@ -66,7 +66,7 @@ export function openSheet(title, html, { onSubmit, onOpen, submitLabel = 'Salvar
     ? `<div class="sheet-h scr-h"><button type="button" class="icon-btn back" data-close aria-label="Voltar">${icon('left', 22, 2.2)}</button><h3 class="scr-t">${title}</h3><span class="scr-a">${secondary}</span></div>`
     : `<div class="sheet-grab"></div><div class="sheet-h"><h3>${title}</h3><button type="button" class="icon-btn" data-close aria-label="Fechar">${icon('close', 18)}</button></div>`;
   const foot = !onSubmit ? '' : screen
-    ? `<div class="sheet-f scr-f"><button type="button" class="btn soft" data-close data-cancel>Cancelar</button><button class="btn primary" type="submit">${submitLabel}</button></div>`
+    ? `<div class="sheet-f scr-f"><button type="button" class="btn soft" data-close data-cancel>${cancelLabel}</button><button class="btn primary" type="submit">${submitLabel}</button></div>`
     : `<div class="sheet-f">${secondary}<button class="btn primary" type="submit">${submitLabel}</button></div>`;
   root.innerHTML = `<div class="sheet-bg" data-close></div><form class="sheet${wide ? ' wide' : ''}${screen ? ' screen' : ''}" novalidate>${head}<div class="sheet-b">${html}<p class="form-err" role="alert"></p></div>${foot}</form>`;
   root.classList.add('on');

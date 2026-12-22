@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeImport, validateSchema, hashOf } from '../js/importer.js';
 import { setCatalogs, exercisesReady, tacoReady, nutrientTotals, findFood, searchExercises, searchFoods } from '../js/catalog.js';
-import { normalizePlan, defaultPlan, dayView, plannedFor, categoryCell, materialize, exerciseHistory, personalRecords, lastSessionOf, exKey, withLayerTemplates, layerTemplates } from '../js/model.js';
+import { normalizePlan, defaultPlan, dayView, plannedFor, categoryCell, materialize, exerciseHistory, personalRecords, previousSets, previousFor, exKey, withLayerTemplates, layerTemplates } from '../js/model.js';
 
 const J = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const schema = J('../data/import-schema-v1.json');
@@ -150,5 +150,23 @@ test('evolução usa somente séries informadas; aquecimento separado', () => {
   const h = exerciseHistory(s, 'HYB-EX-001');
   assert.deepEqual(h.map(x => x.maxLoad), [40, 45]);
   assert.equal(personalRecords(s)[0].load, 45);
-  assert.equal(lastSessionOf(s, exKey({ ex: 'HYB-EX-001' }), '2026-12-08').date, '2026-12-01');
+  assert.equal(previousSets(s, exKey({ ex: 'HYB-EX-001' }), '2026-12-08').date, '2026-12-01');
+});
+
+test('último peso: compara série com série, separa aquecimento e ignora o que não foi informado', () => {
+  const st = (type, load, reps, done = true) => ({ type, load, reps, done });
+  const rec = (date, sets) => ({ id: date, date, log: [{ ex: 'HYB-EX-001', name: 'Supino', sets }] });
+  const s = { strength: [
+    rec('2026-12-01', [st('warmup', 20, 12), st('normal', 40, 10), st('normal', null, null), st('failure', 45, 6)]),
+    rec('2026-12-08', [st('normal', 50, 8, false)]), // digitada, mas não feita: não é a última execução
+    rec('2026-12-15', [st('normal', 60, 5)]),
+  ] };
+  const key = exKey({ ex: 'HYB-EX-001' });
+  const prev = previousSets(s, key, '2026-12-15');
+  assert.equal(prev.date, '2026-12-01');
+  const now = [{ type: 'warmup' }, { type: 'warmup' }, { type: 'normal' }, { type: 'normal' }, { type: 'normal' }, { type: 'normal' }];
+  assert.deepEqual(now.map((_, i) => previousFor(prev, now, i)), [{ load: 20, reps: 12 }, null, { load: 40, reps: 10 }, null, { load: 45, reps: 6 }, null]);
+  assert.equal(previousSets(s, key, '2026-12-01'), null);
+  assert.equal(previousFor(null, now, 0), null);
+  assert.equal(exerciseHistory(s, key)[0].loadReps, 6);
 });

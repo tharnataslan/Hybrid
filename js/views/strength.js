@@ -1,17 +1,38 @@
 /* Musculação — fichas, biblioteca essencial (125), registros e evolução com dados reais. */
 import { state, templatesFor, sourceFor } from '../store.js';
-import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, dayView } from '../model.js';
+import { strengthIn, lastWeeks, lastMonths, exerciseHistory, loggedExercises, personalRecords, realSetsIn, isRealSet, dayView, findLinked, linkKey } from '../model.js';
 import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonth, fmtMonthLong, WD_SHORT, WD_LETTER, weekday, range, num } from '../util.js';
-import { icon, card, stat, pageHead, empty, daysLabel } from '../ui.js';
+import { icon, card, stat, pageHead, empty, daysLabel, confirmSheet, toast } from '../ui.js';
 import { columns, line, hbars, heat } from '../charts.js';
-import { on } from '../nav.js';
-import { openSessionRecord, setPlanText } from '../forms.js';
+import { on, go } from '../nav.js';
+import { listDrafts, getDraft, dropDraft, draftKey } from '../draft.js';
+import { openSession, openSessionRecord, startTemplate, resumeSession } from '../forms.js';
 import { editStrength, editCustomExercise } from '../editors.js';
 import { loadExercises, searchExercises, exercisesReady, muscleGroupOf } from '../catalog.js';
 
-export const view = { tab: 'fichas', q: '', ex: null };
-const TABS = [['fichas', 'Fichas'], ['historico', 'Registros'], ['evolucao', 'Evolução'], ['biblioteca', 'Biblioteca']];
+export const view = { tab: 'treinar', q: '', ex: null };
+const TABS = [['treinar', 'Treinar'], ['fichas', 'Fichas'], ['historico', 'Registros'], ['evolucao', 'Evolução'], ['biblioteca', 'Biblioteca']];
 const rr = () => dispatchEvent(new Event('pd:render'));
+
+/* Treinar: abre a sessão do dia (ou outra ficha) para registrar peso e repetições por série. */
+const setsDone = log => { const all = (log || []).flatMap(e => e.sets); return `${all.filter(s => s.done).length} de ${all.length} séries feitas`; };
+const count = n => n ? `${n} exercício${n > 1 ? 's' : ''}` : 'sem exercícios';
+function train() {
+  const t = today();
+  const drafts = listDrafts();
+  const items = dayView(state, t).items.filter(i => i.kind === 'strength');
+  const todayRow = it => {
+    if (getDraft(linkKey(t, it.id))) return ''; // já aparece em "Em andamento"
+    const rec = findLinked(state.strength, t, it.id);
+    const real = rec && Array.isArray(rec.log) && rec.log.some(e => e.sets.some(isRealSet));
+    return `<div class="train"><span class="pi-b"><b>${esc(it.title)}</b><span>${real ? esc(setsDone(rec.log)) : [count((it.exercises || []).length), ...(it.groups || [])].map(esc).join(' · ')}</span></span><button class="btn ${real ? 'soft' : 'primary'} sm" data-act="trainday" data-id="${esc(it.id)}">${real ? 'Ver treino' : 'Começar'}</button></div>`;
+  };
+  const rows = items.map(todayRow).join('');
+  const others = templatesFor('strength').filter(f => !items.some(i => i.id === f.id));
+  return (drafts.length ? card('Em andamento', drafts.map(({ r }) => `<div class="train"><span class="pi-b"><b>${esc(r.name || 'Treino sem nome')}</b><span>${r.date === t ? 'Hoje' : fmtShort(r.date)} · ${setsDone(r.log)}</span></span><button class="icon-btn sm" data-act="traindrop" data-k="${esc(draftKey(r))}" aria-label="Descartar treino em andamento">${icon('trash', 15)}</button><button class="btn primary sm" data-act="trainresume" data-k="${esc(draftKey(r))}">Continuar</button></div>`).join('')) : '')
+    + (rows || !items.length ? card('Treino de hoje', rows || '<p class="muted sm">Nenhum treino de musculação planejado para hoje.</p>') : '')
+    + card('Outros treinos', others.map(f => `<div class="train"><span class="pi-b"><b>${esc(f.name)}</b><span>${[count(f.exercises.length), daysLabel(f.days)].map(esc).join(' · ')}</span></span><button class="btn soft sm" data-act="trainficha" data-id="${esc(f.id)}">Fazer hoje</button></div>`).join('') || '<p class="muted sm">Nenhuma outra ficha.</p>', { action: `<button class="btn soft sm" data-act="newstr">${icon('plus', 14)} Treino livre</button>` });
+}
 
 function fichas() {
   const list = templatesFor('strength');
@@ -57,8 +78,8 @@ function evolution() {
   const cells = range(addDays(ws, -7 * 11), we).map(d => { const n = state.strength.filter(s => s.date === d).length; return { level: d > t ? null : n ? Math.min(4, 2 + n) : 0, tip: `${fmtShort(d)}: ${d > t ? 'futuro' : n ? n + ' sessão' : 'sem treino'}` }; });
   return kpis
     + card('Evolução por exercício', exs.length ? `<select data-act="change:exsel" class="exsel">${exs.map(e => `<option value="${esc(e.key)}" ${e.key === view.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
-      ${withLoad.length >= 2 ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), fmt: x => num(x, 2) + ' kg' })}` : withLoad.length ? `<p class="muted sm">Maior carga: <b>${num(withLoad[0].maxLoad, 2)} kg</b> em ${fmtShort(withLoad[0].date)}. Mínimo de 2 sessões para o gráfico.</p>` : ''}
-      ${withReps.length >= 2 ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep' })}` : ''}`
+      ${withLoad.length ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), tips: withLoad.map(x => `${num(x.maxLoad, 2)} kg${x.loadReps != null ? ' × ' + x.loadReps : ''}`) })}` : ''}
+      ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep' })}` : ''}`
       : empty('Sem dados informados', 'Usa só as cargas e repetições registradas nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento' })
     + card('Recordes pessoais', prs.length ? `<div class="plist">${prs.slice(0, 12).map(p => `<div class="pr"><span class="pi-b"><b>${esc(p.name)}</b><span>${fmtShort(p.date)}</span></span><b class="hval">${num(p.load, 2)}<small>kg${p.reps != null ? ' × ' + p.reps : ''}</small></b></div>`).join('')}</div>` : '<p class="muted sm">Sem cargas registradas.</p>', { sub: 'Maior carga registrada por exercício' })
     + card('Grupos musculares', grows.length ? hbars(grows) : '<p class="muted sm">Sem séries informadas nos últimos 30 dias.</p>', { sub: 'Séries informadas · 30 dias' })
@@ -80,13 +101,21 @@ function library() {
 }
 
 export function render() {
-  const body = { fichas, historico: history, evolucao: evolution, biblioteca: library }[view.tab]();
+  const body = { treinar: train, fichas, historico: history, evolucao: evolution, biblioteca: library }[view.tab]();
   return pageHead('Musculação', '')
-    + `<nav class="seg" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${view.tab === k ? 'on' : ''}" data-act="stab" data-k="${k}">${l}</button>`).join('')}</nav>`
+    + `<nav class="seg seg-fit" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${view.tab === k ? 'on' : ''}" data-act="stab" data-k="${k}">${l}</button>`).join('')}</nav>`
     + body;
 }
 
+addEventListener('pd:exchart', e => { view.tab = 'evolucao'; view.ex = e.detail; go('musculacao'); });
 on({
+  trainday: el => { const t = today(), it = dayView(state, t).items.find(i => i.id === el.dataset.id); if (it) openSession(t, it); },
+  trainficha: el => { const f = templatesFor('strength').find(x => x.id === el.dataset.id); if (f) startTemplate(f); },
+  trainresume: el => resumeSession(el.dataset.k),
+  traindrop: async el => {
+    if (!await confirmSheet('Descartar treino em andamento?', 'As séries anotadas e ainda não salvas serão apagadas.', 'Descartar', true)) return;
+    dropDraft(el.dataset.k); rr(); toast('Treino descartado');
+  },
   stab: el => { view.tab = el.dataset.k; rr(); },
   ficha: el => editStrength(el.dataset.id),
   newstr: () => openSessionRecord(null),

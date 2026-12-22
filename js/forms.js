@@ -2,11 +2,12 @@
    sessão de musculação, corrida, refeição e hidratação. Nada aqui é obrigatório para
    a conclusão rápida, e nada do planejado é convertido em dado realizado. */
 import { state, saveRecord, setDone, deleteRecord, restoreRecord, setNote, addWater, setWater, saveWaterGoal, waterGoalNow, saveSettings, templatesFor } from './store.js';
-import { dayView, linkKey, findLinked, lastSessionOf, exKey, SET_TYPES, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
+import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
 import { esc, today, isValidDate, parseDuration, fmtDuration, parseNum, fmtPace, fmtShort, num, uid, liters, fmtFull } from './util.js';
 import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, icon } from './ui.js';
 import { loadExercises, searchExercises, loadTaco, findFood, nutrientTotals, MAIN_NUTRIENTS, TIMED_EXERCISES, TACO_CITATION } from './catalog.js';
 import { go } from './nav.js';
+import { draftKey, getDraft, putDraft, dropDraft } from './draft.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -36,94 +37,176 @@ export function wireExSearch(root, onPick) {
 }
 
 /* ---------- sessão de musculação ---------- */
+const newSet = () => ({ id: uid(), type: 'normal', pReps: null, pRepsMax: null, pLoad: null, reps: null, load: null, done: false });
 const toLog = exercises => (exercises || []).map(e => ({ id: e.id || uid(), ex: e.ex || null, name: e.name, muscle: e.muscle || '', sets: (e.sets || []).map(s => ({ id: s.id || uid(), type: s.type || 'normal', pReps: s.reps ?? null, pRepsMax: s.repsMax ?? null, pLoad: s.load ?? null, reps: null, load: null, done: false })) }));
+const hasRealSets = r => !!r && Array.isArray(r.log) && r.log.some(e => e.sets.some(isRealSet));
+const inputNum = x => x == null || Number.isNaN(x) ? '' : String(x).replace('.', ',');
 
 /* Abre a sessão vinculada ao item planejado do dia (ou cria em memória a partir da ficha). */
 export function openSession(date, it, { editable = true } = {}) {
   const rec = findLinked(state.strength, date, it.id);
-  const base = rec ? clone(rec) : { id: '', date, name: it.title, groups: [...(it.groups || [])], exercises: '', minutes: null, notes: '', link: linkKey(date, it.id) };
+  const link = linkKey(date, it.id);
+  let draft = editable ? getDraft(link) : null;
+  // Um registro mais recente e com séries (ex.: vindo da sincronização) prevalece sobre o rascunho.
+  if (draft && hasRealSets(rec) && rec._u > draft.at) { dropDraft(link); draft = null; }
+  const base = draft ? draft.r : rec ? clone(rec) : { id: '', date, name: it.title, groups: [...(it.groups || [])], exercises: '', minutes: null, notes: '', link };
   if (!Array.isArray(base.log) || !base.log.length) base.log = toLog(it.exercises);
-  sessionSheet(base, { planned: it, editable, isDone: !!dayView(state, date).done[it.id] });
+  sessionSheet(base, { planned: it, editable, isDone: !!dayView(state, date).done[it.id], keep: editable });
 }
 /* Sessão do histórico ou registro extra (sem alterar as metas planejadas) */
 export function openSessionRecord(rec = null) {
-  const base = rec ? clone(rec) : { id: '', date: today(), name: '', groups: [], exercises: '', log: [], minutes: null, notes: '', link: null };
+  if (!rec) return openExtra({ name: '', groups: [], log: [] });
+  const base = clone(rec);
   if (!Array.isArray(base.log)) base.log = [];
-  sessionSheet(base, { editable: true, extra: !rec });
+  sessionSheet(base, { editable: true });
+}
+/* Treino avulso a partir de uma ficha, feito hoje mesmo fora do dia planejado. */
+export const startTemplate = t => openExtra({ name: t.name, groups: [...(t.groups || [])], log: toLog(t.exercises) });
+const openExtra = base => sessionSheet({ id: uid(), date: today(), exercises: '', minutes: null, notes: '', link: null, ...base }, { extra: true, keep: true });
+/* Retoma um treino em andamento guardado neste aparelho. */
+export function resumeSession(key) {
+  const d = getDraft(key);
+  if (!d) return;
+  if (!d.r.link) return sessionSheet(d.r, { extra: true, keep: true });
+  const [date, itemId] = key.split('|');
+  const it = dayView(state, date).items.find(i => i.id === itemId);
+  if (it) openSession(date, it);
+  else sessionSheet(d.r, { keep: true }); // o item saiu do planejamento: o treino feito continua acessível
 }
 
-function sessionSheet(r, { planned = null, editable = true, extra = false, isDone = false } = {}) {
+/* keep: guarda o andamento a cada toque; sem ele, fechar com alterações pede confirmação. */
+function sessionSheet(r, { planned = null, editable = true, extra = false, isDone = false, keep = false } = {}) {
   const log = r.log;
-  const lastRef = e => { const l = lastSessionOf(state, exKey(e), r.date); return l ? `Última (${fmtShort(l.date)}): ${l.sets.map(s => [s.load != null ? num(s.load, 2) + ' kg' : '', s.reps != null ? s.reps + ' rep' : ''].filter(Boolean).join(' × ')).join(' · ')}` : ''; };
+  const dis = editable ? '' : 'disabled';
+  const prevCache = new Map();
+  const prevOf = e => { const k = exKey(e) + '|' + r.date; if (!prevCache.has(k)) prevCache.set(k, previousSets(state, exKey(e), r.date)); return prevCache.get(k); };
+  const prevSet = (e, si) => previousFor(prevOf(e), e.sets, si);
+  const prevText = (s, timed) => [s.load != null ? num(s.load, 2) + ' kg' : '', s.reps != null && !timed ? (s.load != null ? s.reps : s.reps + ' rep') : ''].filter(Boolean).join(' × ');
+  const planText = e => {
+    const out = [];
+    for (const s of e.sets) {
+      if (s.pReps == null && s.pLoad == null) continue;
+      const t = (s.type === 'warmup' ? 'aquec. ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad });
+      if (out.length && out[out.length - 1].t === t) out[out.length - 1].n++; else out.push({ t, n: 1 });
+    }
+    return out.map(x => `${x.n}× ${x.t}`).join(' · ');
+  };
+  const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(x => x.type === 'warmup').length); };
   const setRow = (e, ei, s, si) => {
     const timed = TIMED_EXERCISES.has(e.ex);
+    const pv = prevSet(e, si), pt = pv ? prevText(pv, timed) : '';
+    const who = `${esc(e.name)}, série ${si + 1}`;
     return `<div class="set${s.type === 'warmup' ? ' warm' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
-      <span class="set-t" title="${SET_TYPES[s.type]}">${s.type === 'warmup' ? 'A' : s.type === 'failure' ? 'F' : si + 1 - e.sets.slice(0, si).filter(x => x.type === 'warmup').length}</span>
-      <span class="set-p">${esc(setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad }))}</span>
-      <input class="set-i" data-f="load" inputmode="decimal" placeholder="kg" value="${s.load ?? ''}" ${editable ? '' : 'disabled'} aria-label="Carga realizada (kg)">
-      ${timed ? '<span class="set-i muted sm" title="Exercício de tempo">tempo</span>' : `<input class="set-i" data-f="reps" inputmode="numeric" placeholder="rep" value="${s.reps ?? ''}" ${editable ? '' : 'disabled'} aria-label="Repetições realizadas">`}
-      <button type="button" class="check sm${s.done ? ' on' : ''}" data-f="done" ${editable ? '' : 'disabled'} role="checkbox" aria-checked="${s.done}" aria-label="Série feita">${icon('check', 13, 2.6)}</button>
+      <span class="set-t" title="${SET_TYPES[s.type]}">${setName(e, si)}</span>
+      ${pt && editable ? `<button type="button" class="set-p" data-f="prev" aria-label="Repetir o último: ${esc(pt)}. ${who}">${esc(pt)}</button>` : `<span class="set-p">${esc(pt) || '–'}</span>`}
+      <input class="set-i" data-f="load" inputmode="decimal" autocomplete="off" placeholder="kg" value="${inputNum(s.load)}" ${dis} aria-label="Peso usado (kg). ${who}">
+      ${timed ? '<span class="set-i muted sm" title="Exercício de tempo">tempo</span>' : `<input class="set-i" data-f="reps" inputmode="numeric" autocomplete="off" placeholder="rep" value="${inputNum(s.reps)}" ${dis} aria-label="Repetições feitas. ${who}">`}
+      <button type="button" class="check sm${s.done ? ' on' : ''}" data-f="done" ${dis} role="checkbox" aria-checked="${s.done}" aria-label="Série feita. ${who}">${icon('check', 15, 2.6)}</button>
     </div>`;
   };
-  const exBlock = (e, ei) => `<div class="exb" data-ei="${ei}">
-      <div class="exb-h"><div><b>${esc(e.name)}</b>${e.muscle ? `<span class="muted sm"> · ${esc(e.muscle)}</span>` : ''}${lastRef(e) ? `<p class="muted sm">${esc(lastRef(e))}</p>` : ''}${TIMED_EXERCISES.has(e.ex) ? '<p class="muted sm">Exercício de tempo: anote a duração na observação (não é registrada como repetição).</p>' : ''}</div>
-      ${editable ? `<button type="button" class="icon-btn sm" data-rmex="${ei}" aria-label="Remover exercício desta sessão">${icon('trash', 15)}</button>` : ''}</div>
-      <div class="set head"><span>Série</span><span>Previsto</span><span>Carga</span><span>Rep</span><span>Feita</span></div>
+  const exBlock = (e, ei) => {
+    const plan = planText(e), pv = prevOf(e);
+    return `<section class="exb" data-ei="${ei}">
+      <div class="exb-h"><div><b>${esc(e.name)}</b>${e.muscle ? `<span class="muted sm"> · ${esc(e.muscle)}</span>` : ''}${plan ? `<p class="muted sm" data-plan>Planejado: ${esc(plan)}</p>` : ''}${TIMED_EXERCISES.has(e.ex) ? '<p class="muted sm">Exercício de tempo: anote a duração na observação (não é registrada como repetição).</p>' : ''}</div>
+      ${editable ? `<button type="button" class="icon-btn sm" data-rmex="${ei}" aria-label="Remover ${esc(e.name)} desta sessão">${icon('trash', 15)}</button>` : ''}</div>
+      <div class="set head"><span>Série</span><span>${pv ? 'Último ' + fmtShort(pv.date) : 'Último'}</span><span>Peso</span><span>Rep</span><span>Feita</span></div>
       ${e.sets.map((s, si) => setRow(e, ei, s, si)).join('')}
       ${editable ? `<button type="button" class="linkbtn" data-addset="${ei}">${icon('plus', 13)} Série</button>` : ''}
-    </div>`;
+    </section>`;
+  };
+  const progress = () => { const all = log.flatMap(e => e.sets); return all.length ? `${all.filter(s => s.done).length} de ${all.length} séries feitas` : ''; };
   const body = () => `
-    ${extra || !planned ? `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Treino', inp('name', r.name, 'maxlength="100" placeholder="ex.: Treino A" required'))}</div>` : `<p class="muted sm">${esc(fmtFull(r.date))}${planned.desc ? ' · ' + esc(planned.desc) : ''}</p>`}
-    ${extra ? `${templatesFor('strength').length ? field('Copiar exercícios de uma ficha', `<select data-copyficha><option value="">—</option>${templatesFor('strength').map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`) : ''}` : ''}
+    ${planned ? `<p class="muted sm">${esc(fmtFull(r.date))}${planned.desc ? ' · ' + esc(planned.desc) : ''}</p>` : `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Treino', inp('name', r.name, 'maxlength="100" placeholder="ex.: Treino A" required'))}</div>`}
+    ${extra && !log.length && templatesFor('strength').length ? field('Copiar exercícios de uma ficha', `<select data-copyficha><option value="">—</option>${templatesFor('strength').map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`) : ''}
+    <p class="set-prog" id="set-prog" aria-live="polite">${progress()}</p>
     <div id="exlist">${log.map(exBlock).join('') || '<p class="muted sm">Nenhum exercício nesta sessão.</p>'}</div>
     ${editable ? `<details class="addex"><summary>${icon('plus', 14)} Adicionar exercício</summary>${exSearchHTML()}</details>` : ''}
     ${r.exercises ? `<p class="muted sm">Registro anterior: ${esc(r.exercises)}</p>` : ''}
-    <div class="grid2">${field('Duração (min)', inp('minutes', r.minutes ?? '', `inputmode="numeric" placeholder="Opcional" ${editable ? '' : 'disabled'}`))}<div></div></div>
-    ${field('Observação', area('notes', r.notes, `maxlength="1000" placeholder="Opcional" ${editable ? '' : 'disabled'}`))}`;
+    <div class="grid2">${field('Duração (min)', inp('minutes', r.minutes ?? '', `inputmode="numeric" placeholder="Opcional" ${dis}`))}<div></div></div>
+    ${field('Observação', area('notes', r.notes, `maxlength="1000" placeholder="Opcional" ${dis}`))}`;
   const readBack = f => {
     if (f.date) r.date = f.date.value;
     if (f.name) r.name = f.name.value.trim();
     r.minutes = f.minutes.value; r.notes = f.notes.value;
   };
-  const rerender = f => { readBack(f); $('.sheet-b', f).innerHTML = body() + '<p class="form-err" role="alert"></p>'; wire(f); };
+  let original = '', warned = false;
+  const snapshot = f => { readBack(f); return JSON.stringify(r, (k, v) => Number.isNaN(v) ? 'inválido' : v); };
+  const changed = f => {
+    $('#set-prog', f).textContent = progress();
+    readBack(f);
+    if (keep && !putDraft(r) && !warned) { warned = true; toast('Sem espaço para guardar o andamento. Salve o treino antes de sair.', { kind: 'err' }); }
+  };
+  const rerender = f => { const b = $('.sheet-b', f), y = b.scrollTop; b.innerHTML = body() + '<p class="form-err" role="alert"></p>'; b.scrollTop = y; wire(f); changed(f); };
   const wire = f => {
     $$('.set[data-ei]', f).forEach(el => {
-      const s = log[+el.dataset.ei].sets[+el.dataset.si];
-      $$('input[data-f]', el).forEach(x => x.addEventListener('input', () => {
-        const val = x.dataset.f === 'load' ? parseNum(x.value) : parseNum(x.value);
-        s[x.dataset.f] = val == null || Number.isNaN(val) ? (x.value.trim() ? NaN : null) : val;
-        if (x.value.trim() && !s.done) { s.done = true; const c = $('[data-f=done]', el); c.classList.add('on'); c.setAttribute('aria-checked', 'true'); el.classList.add('on'); }
-      }));
-      const c = $('[data-f=done]', el);
-      if (c) c.onclick = () => { s.done = !s.done; c.classList.toggle('on', s.done); c.setAttribute('aria-checked', String(s.done)); el.classList.toggle('on', s.done); };
+      const e = log[+el.dataset.ei], si = +el.dataset.si, s = e.sets[si];
+      const timed = TIMED_EXERCISES.has(e.ex);
+      const c = $('[data-f=done]', el), pv = $('[data-f=prev]', el);
+      const setDoneUI = on => { s.done = on; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on)); el.classList.toggle('on', on); };
+      // Repete a última execução só por toque da pessoa, e sempre visível nos campos.
+      const usePrev = () => {
+        const p = prevSet(e, si);
+        if (!p) return;
+        s.load = p.load; if (!timed) s.reps = p.reps;
+        $$('input[data-f]', el).forEach(x => { x.value = inputNum(s[x.dataset.f]); });
+      };
+      $$('input[data-f]', el).forEach(x => {
+        x.addEventListener('focus', () => x.select());
+        x.addEventListener('input', () => {
+          s[x.dataset.f] = parseNum(x.value);
+          if (x.value.trim()) setDoneUI(true);
+          else if (s.load == null && s.reps == null) setDoneUI(false);
+          changed(f);
+        });
+      });
+      if (pv) pv.onclick = () => { usePrev(); setDoneUI(true); changed(f); };
+      if (c) c.onclick = () => { if (!s.done && s.load == null && s.reps == null) usePrev(); setDoneUI(!s.done); changed(f); };
     });
-    $$('[data-addset]', f).forEach(b => b.onclick = () => { log[+b.dataset.addset].sets.push({ id: uid(), type: 'normal', pReps: null, pRepsMax: null, pLoad: null, reps: null, load: null, done: false }); rerender(f); });
-    $$('[data-rmex]', f).forEach(b => b.onclick = () => { log.splice(+b.dataset.rmex, 1); rerender(f); });
+    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); log[+b.dataset.addset].sets.push(newSet()); rerender(f); });
+    $$('[data-rmex]', f).forEach(b => b.onclick = () => { readBack(f); log.splice(+b.dataset.rmex, 1); rerender(f); });
     const cf = $('[data-copyficha]', f);
-    if (cf) cf.onchange = () => { const fi = templatesFor('strength').find(x => x.id === cf.value); if (fi) { log.push(...toLog(fi.exercises)); if (!r.name) r.name = fi.name; r.groups = [...(fi.groups || [])]; rerender(f); } };
+    if (cf) cf.onchange = () => { const fi = templatesFor('strength').find(x => x.id === cf.value); if (fi) { readBack(f); log.push(...toLog(fi.exercises)); if (!r.name) { r.name = fi.name; f.name.value = fi.name; } r.groups = [...(fi.groups || [])]; rerender(f); } };
+    if (f.date) f.date.onchange = () => { readBack(f); if (isValidDate(r.date)) rerender(f); };
+    if (f.name) f.name.oninput = () => changed(f);
+    f.minutes.oninput = f.notes.oninput = () => changed(f);
     const sb = $('.exsearch', f);
-    if (sb) wireExSearch(sb, e => { log.push({ id: uid(), ex: e.id, name: e.name, muscle: e.muscle || '', sets: [{ id: uid(), type: 'normal', pReps: null, pRepsMax: null, pLoad: null, reps: null, load: null, done: false }] }); rerender(f); });
+    if (sb) wireExSearch(sb, e => { readBack(f); log.push({ id: uid(), ex: e.id, name: e.name, muscle: e.muscle || '', sets: [newSet()] }); rerender(f); });
   };
   loadExercises().catch(() => {});
   openSheet(extra ? 'Registrar sessão' : esc(r.name || 'Sessão'), body(), {
-    wide: true,
-    submitLabel: !editable ? undefined : planned && !isDone ? 'Salvar e concluir' : 'Salvar',
+    screen: true,
+    cancelLabel: keep ? 'Continuar depois' : 'Cancelar',
+    submitLabel: planned && !isDone ? 'Salvar e concluir' : 'Salvar treino',
+    isDirty: keep || !editable ? undefined : f => snapshot(f) !== original,
     onSubmit: editable ? async f => {
       readBack(f);
       if (!isValidDate(r.date)) return 'Informe uma data válida.';
       if (!r.name) return 'Informe o nome do treino.';
       for (const e of log) for (const s of e.sets) {
-        if (Number.isNaN(s.load) || (s.load != null && (s.load < 0 || s.load > 2000))) return `${e.name}: carga inválida.`;
+        if (Number.isNaN(s.load) || (s.load != null && (s.load < 0 || s.load > 2000))) return `${e.name}: peso inválido.`;
         if (Number.isNaN(s.reps) || (s.reps != null && (s.reps < 0 || s.reps > 1000 || !Number.isInteger(s.reps)))) return `${e.name}: repetições inválidas.`;
       }
       const minutes = parseNum(r.minutes);
       if (Number.isNaN(minutes) || (minutes != null && (minutes <= 0 || minutes > 600))) return 'Duração inválida.';
       const out = { ...r, minutes: minutes != null ? Math.round(minutes) : null, notes: String(r.notes || '').trim(), log, quick: false };
       await saveRecord('strength', out);
-      toast(planned && !isDone ? 'Sessão salva e concluída' : 'Sessão salva');
+      // O andamento só é apagado depois que a gravação deu certo.
+      if (keep) { dropDraft(draftKey(r)); dispatchEvent(new Event('pd:render')); }
+      const first = log.find(e => e.sets.some(s => isRealSet(s) && s.type !== 'warmup'));
+      const blank = log.reduce((n, e) => n + (TIMED_EXERCISES.has(e.ex) ? 0 : e.sets.filter(s => s.done && !isRealSet(s)).length), 0);
+      toast((planned && !isDone ? 'Treino salvo e concluído' : 'Treino salvo') + (blank ? ` · ${blank} série${blank > 1 ? 's' : ''} sem peso nem repetições fora do gráfico` : ''),
+        first ? { action: { label: 'Ver gráfico', fn: () => dispatchEvent(new CustomEvent('pd:exchart', { detail: exKey(first) })) } } : {});
     } : null,
-    secondary: r.id && !planned ? `<button type="button" class="btn ghost danger" id="del-rec">Excluir</button>` : '',
-    onOpen: f => { wire(f); const d = $('#del-rec'); if (d) d.onclick = () => removeRecord('strength', r.id); },
+    secondary: r.id && !planned && !extra ? `<button type="button" class="icon-btn danger" id="del-rec" aria-label="Excluir registro">${icon('trash', 19)}</button>` : '',
+    onOpen: f => {
+      wire(f);
+      // Enter no teclado não encerra o treino por engano.
+      f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } });
+      original = snapshot(f);
+      const d = $('#del-rec'); if (d) d.onclick = () => removeRecord('strength', r.id);
+      // Ao sair sem salvar, a tela de trás passa a mostrar o treino em andamento.
+      if (keep) $$('[data-close]', f).forEach(b => b.addEventListener('click', () => { dispatchEvent(new Event('pd:render')); if (getDraft(draftKey(r))) toast('Treino guardado. Continue em Musculação → Treinar.'); }));
+    },
   });
 }
 

@@ -260,14 +260,21 @@ export function fromLegacy(old) {
 export const exKey = e => e.ex || ('nome:' + String(e.name || '').trim().toLowerCase());
 /* Série realizada = marcada como feita e com carga ou repetições informadas. */
 export const isRealSet = st => !!st && st.done && (st.reps != null || st.load != null);
-export function lastSessionOf(state, key, beforeDate) {
-  const list = state.strength.filter(r => r.date < beforeDate && Array.isArray(r.log)).sort((a, b) => a.date < b.date ? 1 : -1);
+/* Última execução de um exercício, série a série: cada série é comparada com a de mesma
+   posição e natureza (aquecimento com aquecimento, trabalho com trabalho). */
+const setGroup = st => st.type === 'warmup' ? 'warmup' : 'work';
+export function previousSets(state, key, beforeDate) {
+  const list = state.strength.filter(r => r.date < beforeDate && Array.isArray(r.log)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   for (const r of list) {
     const e = r.log.find(x => exKey(x) === key && x.sets.some(isRealSet));
-    if (e) return { date: r.date, sets: e.sets.filter(isRealSet) };
+    if (!e) continue;
+    const out = { date: r.date, warmup: [], work: [] };
+    for (const st of e.sets) out[setGroup(st)].push(isRealSet(st) ? { load: st.load, reps: st.reps } : null);
+    return out;
   }
   return null;
 }
+export const previousFor = (prev, sets, si) => prev ? prev[setGroup(sets[si])][sets.slice(0, si).filter(x => setGroup(x) === setGroup(sets[si])).length] || null : null;
 export function exerciseHistory(state, key) {
   const out = [];
   for (const r of state.strength) {
@@ -277,8 +284,10 @@ export function exerciseHistory(state, key) {
     const work = e.sets.filter(st => isRealSet(st) && st.type !== 'warmup');
     if (!work.length) continue;
     const loads = work.filter(st => st.load != null).map(st => st.load);
+    const maxLoad = loads.length ? Math.max(...loads) : null;
+    const atMax = work.filter(st => maxLoad != null && st.load === maxLoad && st.reps != null).map(st => st.reps);
     const reps = work.filter(st => st.reps != null).map(st => st.reps);
-    out.push({ date: r.date, name: e.name, maxLoad: loads.length ? Math.max(...loads) : null, maxReps: reps.length ? Math.max(...reps) : null, sets: work.length });
+    out.push({ date: r.date, name: e.name, maxLoad, loadReps: atMax.length ? Math.max(...atMax) : null, maxReps: reps.length ? Math.max(...reps) : null, sets: work.length });
   }
   return out.sort((a, b) => a.date < b.date ? -1 : 1);
 }

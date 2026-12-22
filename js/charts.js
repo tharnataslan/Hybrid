@@ -36,7 +36,7 @@ export function columns({ values, labels, fmt = x => x, max, target, targetLabel
 }
 
 /* Linha com pontos. invert=true para ritmo (menor é melhor: eixo invertido). */
-export function line({ values, labels, fmt = x => x, invert = false, yFmt = tickFmt, color = 'var(--accent)' }) {
+export function line({ values, labels, fmt = x => x, tips = null, invert = false, yFmt = tickFmt, color = 'var(--accent)' }) {
   const n = values.length;
   const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo) * 0.15 || Math.max(1, hi * 0.1);
   const a = lo - pad, b = hi + pad;
@@ -55,7 +55,7 @@ export function line({ values, labels, fmt = x => x, invert = false, yFmt = tick
     s += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === n - 1 ? 4.5 : 3.2}" fill="${color}" class="dot"/>`;
     if ((n - 1 - i) % every === 0) s += `<text x="${p[0]}" y="${H - 6}" text-anchor="middle" class="axis">${esc(labels[i])}</text>`;
     const hw = n === 1 ? iw : iw / (n - 1);
-    s += `<rect x="${p[0] - hw / 2}" y="${PT}" width="${hw}" height="${ih}" fill="transparent" class="hit" data-tip="${esc(labels[i])}: ${esc(fmt(values[i]))}"/>`;
+    s += `<rect x="${p[0] - hw / 2}" y="${PT}" width="${hw}" height="${ih}" fill="transparent" class="hit" data-tip="${esc(labels[i])}: ${esc(tips ? tips[i] : fmt(values[i]))}"/>`;
   });
   return s + '</svg>';
 }

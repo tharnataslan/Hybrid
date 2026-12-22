@@ -84,7 +84,7 @@ log('conclusão rápida da musculação cria vínculo sem dados fictícios');
 await p.click('.task:has-text("Treino A") .task-b');
 await p.waitForSelector('#sheet .exb');
 assert.match(await p.locator('#sheet').innerText(), /Supino reto com barra/);
-assert.match(await p.locator('#sheet .set[data-si="1"] .set-p').innerText(), /8–12 rep × 40 kg/);
+assert.match(await p.locator('#sheet [data-plan]').first().innerText(), /8–12 rep × 40 kg/);
 await p.fill('#sheet .set[data-ei="0"][data-si="1"] input[data-f=load]', '42,5');
 await p.fill('#sheet .set[data-ei="0"][data-si="1"] input[data-f=reps]', '10');
 await shot('03-sessao');
@@ -246,6 +246,53 @@ await p.click('[data-act=runplan]:has-text("Tiros de 400 m")'); await settle();
 assert.match(await p.locator('#sheet .steps').innerText(), /Repetir 3×/);
 await p.click('#sheet [data-cancel]'); await settle();
 log('editor de corrida: etapas, repetições e recuperação');
+
+// 12d. Treinar: último peso ao lado, andamento guardado e gráfico (segunda seguinte)
+await p.clock.setFixedTime(new Date('2026-12-21T18:00:00-03:00'));
+await goto('dash'); await p.reload(); await p.waitForSelector('.today-h');
+await goto('musculacao');
+await p.click('[data-act=stab][data-k=treinar]'); await settle();
+await shot('11-treinar');
+await noOverflow('Treinar');
+assert.ok(await p.locator('.seg').evaluate(el => el.scrollWidth - el.clientWidth) <= 0, 'as cinco abas cabem na tela');
+await p.click('[data-act=trainday]'); await p.waitForSelector('#sheet .exb');
+// A primeira série da ficha deixou de ser aquecimento em 12b: a comparação segue a 1ª série de trabalho.
+const S = (si, f) => `#sheet .set[data-ei="0"][data-si="${si}"] [data-f=${f}]`;
+assert.equal(await p.innerText(S(0, 'prev')), '42,5 kg × 10');
+assert.equal(await p.inputValue(S(0, 'load')), '', 'o último peso não é gravado sozinho');
+assert.equal(await p.locator(S(1, 'prev')).count(), 0, 'série sem registro anterior não inventa valor');
+await p.click(S(0, 'done'));
+assert.equal(await p.inputValue(S(0, 'load')), '42,5'); assert.equal(await p.inputValue(S(0, 'reps')), '10');
+await p.fill(S(0, 'load'), '45'); await p.fill(S(0, 'reps'), '9');
+await shot('12-treino-em-andamento');
+assert.equal(await p.evaluate(() => { const s = document.querySelector('#sheet .sheet-b'); return s.scrollWidth - s.clientWidth; }), 0);
+await p.reload(); await p.waitForSelector('[data-act=trainresume]');
+await p.click('[data-act=trainresume]'); await p.waitForSelector('#sheet .exb');
+assert.equal(await p.inputValue(S(0, 'load')), '45', 'andamento sobrevive a recarregar o app');
+await p.click('#sheet [data-cancel]'); await settle();
+await p.click('[data-act=trainresume]'); await p.waitForSelector('#sheet .exb');
+// Falha ao gravar: a sessão continua aberta e o andamento, guardado
+await p.evaluate(() => { window._tx = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = () => { throw new Error('conexão simulada fechada'); }; });
+await sheetSubmit();
+assert.match(await p.locator('#sheet .form-err').innerText(), /conexão simulada/);
+await p.evaluate(() => { IDBDatabase.prototype.transaction = window._tx; });
+assert.equal(await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hybrid_treinos_em_andamento'))).length), 1);
+await sheetSubmit();
+assert.equal(await p.evaluate(() => localStorage.getItem('hybrid_treinos_em_andamento')), null);
+assert.equal(await p.locator('[data-act=trainresume]').count(), 0);
+await p.click('#toast [data-t=a]'); await settle();
+assert.deepEqual(await p.$$eval('#main svg.chart .hit', els => els.map(e => e.dataset.tip).filter(t => /kg/.test(t))), ['14/12: 42,5 kg × 10', '21/12: 45 kg × 9']);
+await shot('13-grafico');
+// Sessão extra a partir de uma ficha e descarte do andamento
+await p.click('[data-act=stab][data-k=treinar]'); await settle();
+await p.click('[data-act=newstr]'); await settle();
+await p.fill('#sheet input[name=name]', 'Treino livre');
+await p.click('#sheet [data-cancel]'); await settle();
+await p.click('[data-act=traindrop]'); await settle(); await sheetSubmit();
+assert.equal(await p.locator('[data-act=trainresume]').count(), 0);
+await p.clock.setFixedTime(new Date('2026-12-15T07:00:00-03:00'));
+await p.reload(); await settle();
+log('treinar: último peso por série, andamento guardado, falha ao gravar sem perda e gráfico');
 
 // 13. Alimentação: banco TACO
 await goto('alimentacao');
