@@ -39,7 +39,8 @@ Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das cor
   - `days`: ao primeiro toque em um dia, o planejado daquele dia é **congelado** junto com a execução (itens marcados, água, meta). Mudanças posteriores na rotina não afetam esse registro.
   - `runs` e `strength`: históricos. Registros criados a partir do checklist têm um vínculo único `data|item` — reabrir, remarcar ou registrar manualmente não duplica.
 - As estatísticas só consideram dias a partir do início de uso até hoje; gráficos sem dados mostram um estado vazio.
-- **Backup**: Ajustes → *Exportar backup* gera um JSON completo; *Importar backup* mescla pelo identificador.
+- **Backup**: Ajustes → *Exportar backup* gera um JSON completo; *Importar backup* mostra a data do arquivo e pede confirmação: o que está no backup substitui a versão atual; o que só existe no aparelho continua.
+- **Apagar tudo**: com a sincronização ligada, escolhe-se entre só este aparelho (a conta é desconectada e os dados voltam ao entrar de novo) e aparelho e nuvem (a exclusão chega aos outros aparelhos). Sem rotina, *Já uso o Hybrid: recuperar dados* abre os Ajustes para entrar na conta ou importar um backup.
 - **Dados do app anterior** (Fitness Tracker): corridas e treinos do cache local são importados automaticamente ao criar a rotina; com a sincronização ativa, *Importar do app anterior* traz também as tabelas antigas do Supabase. Reimportar não duplica.
 
 ### Sincronização opcional (Supabase)
@@ -85,6 +86,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - `node tests/storage.e2e.mjs` — falhas de gravação e de abertura do banco (conexão fechada, interrupção, falta de espaço), sem perder nem trocar dados.
 - `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
+- `node tests/correcoes.e2e.mjs` — tempo digitado só com números, confirmação do backup e treino movido para hoje.
 
 ## Limitações conhecidas
 - A sincronização foi testada apenas com um servidor simulado; faça um teste após executar o `schema.sql` no seu projeto.

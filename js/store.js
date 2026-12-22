@@ -105,6 +105,17 @@ export function saveDayOverride(date, items, waterGoal) {
   rec.custom = true;
   return commit([putDay(rec)], () => { state.days[date] = rec; });
 }
+/* Move uma atividade planejada de um dia para outro (só esses dois dias mudam, no mesmo lote). */
+export function moveItem(from, to, itemId) {
+  const a = dayRec(from), b = dayRec(to);
+  const it = a.items.find(i => i.id === itemId);
+  if (!it || a.done[itemId] || b.items.some(i => i.id === itemId)) return Promise.reject(new Error('Este treino não pode ser movido.'));
+  a.items = a.items.filter(i => i.id !== itemId);
+  b.items.push(it);
+  if (a.notes && a.notes[itemId]) { b.notes = { ...(b.notes || {}), [itemId]: a.notes[itemId] }; delete a.notes[itemId]; }
+  a.custom = b.custom = true;
+  return commit([putDay(a), putDay(b)], () => { state.days[from] = a; state.days[to] = b; }).then(() => it);
+}
 /* Volta o dia para o planejamento vigente naquela data (mantém marcações compatíveis). */
 export function resetDay(date) {
   const rec = state.days[date];
@@ -291,8 +302,11 @@ export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r
 export function exportData() {
   return { app: 'performance-dashboard', version: 2, exportedAt: new Date().toISOString(), settings: state.settings, meta: state.meta, profile: state.profile, customExercises: state.customExercises, versions: state.versions, days: Object.values(state.days), runs: state.runs, strength: state.strength, measures: state.measures, layers: state.layers };
 }
-export async function importData(data) {
+export function checkBackup(data) {
   if (!data || data.app !== 'performance-dashboard' || !Array.isArray(data.versions)) throw new Error('Arquivo de backup inválido.');
+}
+export async function importData(data) {
+  checkBackup(data);
   const ops = [kvOp('settings', data.settings || {}), kvOp('meta', data.meta || {}), kvOp('versions', data.versions.map(v => ({ from: v.from, plan: normalizePlan(v.plan) })))];
   for (const d of data.days || []) if (d && d.date) ops.push({ store: 'days', put: d });
   for (const r of data.runs || []) if (r && r.id) ops.push({ store: 'runs', put: r });

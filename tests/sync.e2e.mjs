@@ -6,15 +6,17 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const BASE = process.env.APP_URL || 'http://localhost:3000/';
 const rows = new Map(); let clock = 0;
+let offline = false;
 let allowed = ['kv', 'days', 'runs', 'strength']; // banco criado com o schema.sql antigo
 const srv = (op, a) => {
   if (op === 'upsert' && a.some(r => !allowed.includes(r.store))) return { error: { code: '23514', message: 'new row for relation "pp_records" violates check constraint "pp_records_store_check"' } };
   if (op === 'upsert') { for (const r of a) rows.set(r.user_id + r.store + r.id, { ...r, updated_at: new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString() }); return { error: null }; }
+  if (op === 'update') { if (offline) return { error: { message: 'Failed to fetch' } }; for (const [k, r] of rows) if (r.user_id === a.user) rows.set(k, { ...r, ...a.patch, updated_at: new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString() }); return { error: null }; }
   if (op === 'select') return { data: [...rows.values()].filter(r => r.updated_at >= a.since).sort((x, y) => x.updated_at < y.updated_at ? -1 : 1).slice(a.from, a.to + 1), error: null };
 };
 const fake = () => {
   const ses = () => JSON.parse(localStorage.getItem('fake-ses') || 'null');
-  const q = () => { const st = { since: '' }; const o = { select: () => o, gte: (_, v) => (st.since = v, o), order: () => o, range: (f, t) => window.__srv('select', { ...st, from: f, to: t }), upsert: p => window.__srv('upsert', p) }; return o; };
+  const q = () => { const st = { since: '' }; const o = { select: () => o, gte: (_, v) => (st.since = v, o), order: () => o, range: (f, t) => window.__srv('select', { ...st, from: f, to: t }), upsert: p => window.__srv('upsert', p), update: patch => ({ eq: (_, user) => window.__srv('update', { patch, user }) }) }; return o; };
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: ses() } }), signInWithPassword: async ({ email }) => { const s = { user: { id: 'u1', email } }; localStorage.setItem('fake-ses', JSON.stringify(s)); return { data: { session: s } }; }, signOut: async () => localStorage.removeItem('fake-ses'), refreshSession: async () => ({}) },
     from: () => q(),
@@ -75,4 +77,32 @@ r = await save();
 assert.deepEqual(r, { error: '', pending: 0 });
 assert.equal([...rows.values()].filter(x => x.store === 'measures').length, 2);
 console.log('✓ banco atualizado: pendências enviadas');
+// Apagar tudo com a sincronização ligada. B tem o relógio mais novo, como na vida real: apagou por último.
+const has = (p, sel) => p.waitForSelector(sel, { timeout: 4000 });
+const wipeOpen = async p => { await p.goto(BASE + '#ajustes'); await p.waitForTimeout(200); await p.click('[data-act=wipe]'); await has(p, '#wipe-local'); };
+const count = p => p.evaluate(async () => { const { state: s } = await import('/js/store.js'); return [Object.keys(s.days).length, s.strength.length, s.measures.length, s.versions.length]; });
+const sync = p => p.evaluate(async () => (await import('/js/sync.js')).syncNow());
+clock += 86400; await sync(A); clock += 86400; await save(); await sync(A); await sync(A); // a nuvem tem dados bem anteriores à última leitura
+const before = await count(A), live = () => [...rows.values()].filter(x => !x.deleted).length, cloud = live();
+await wipeOpen(A); await A.click('#wipe-local'); await has(A, '[data-act=obimport]');
+await A.waitForTimeout(3000);
+assert.deepEqual(await count(A), [0, 0, 0, 0]); assert.equal(live(), cloud, 'nuvem intacta');
+await A.click('a[href="#ajustes"]'); await has(A, '#cloud-form');
+await A.fill('#cloud-form input[name=email]', 'a@b.co'); await A.fill('#cloud-form input[name=password]', '12345678');
+await A.click('[data-act=signin]'); await has(A, '.today-h');
+assert.deepEqual(await count(A), before, 'tudo voltou, inclusive o antigo');
+console.log('✓ apagar só do aparelho: nuvem intacta e tudo volta ao entrar de novo');
+
+offline = true;
+await sync(B);
+const bBefore = await count(B);
+await wipeOpen(B); await B.click('#wipe-cloud'); await B.click('#sheet button[type=submit]'); await B.waitForTimeout(400);
+assert.match(await B.innerText('#toast'), /Não foi possível apagar: Sem conexão/);
+assert.deepEqual(await count(B), bBefore); assert.equal(live(), cloud);
+offline = false;
+await wipeOpen(B); await B.click('#wipe-cloud'); await B.click('#sheet button[type=submit]'); await has(B, '[data-act=obimport]');
+assert.equal(live(), 0); assert.ok([...rows.values()].every(x => x.data === null));
+await sync(B); await B.waitForTimeout(3000); assert.deepEqual(await count(B), [0, 0, 0, 0]);
+await sync(A); await A.waitForTimeout(300); assert.deepEqual(await count(A), [0, 0, 0, 0], 'o outro aparelho recebeu a exclusão');
+console.log('✓ apagar também da nuvem: sem conexão nada muda; com conexão some de tudo e não volta');
 await b.close();

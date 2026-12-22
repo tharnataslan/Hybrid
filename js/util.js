@@ -58,6 +58,13 @@ export function fmtDuration(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+/* Teclado numérico do iPhone não tem ":": põe os dois-pontos a partir dos dígitos ("2830" → "28:30").
+   Até 2 dígitos ficam como estão (minutos). */
+export function timeMask(text, maxDigits = 6) {
+  const d = String(text ?? '').replace(/\D/g, '').slice(0, maxDigits);
+  if (d.length <= 2) return d;
+  return d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+}
 /* Ritmo em segundos por km, a partir de "5:30" */
 export function parsePace(t) {
   t = String(t ?? '').trim();

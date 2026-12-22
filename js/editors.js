@@ -4,7 +4,7 @@
 import { state, saveTemplates, templatesFor, sourceFor, saveDayOverride, resetDay, saveCustomExercise } from './store.js';
 import { dayView, ALL_DAYS, byTime, SET_TYPES, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
 import { esc, uid, today, fmtFull, fmtShort, parseNum, parsePace, fmtPace, splitList, num, parseDuration, fmtDuration } from './util.js';
-import { openSheet, field, inp, area, dayChips, daysLabel, toast, $, $$, icon, confirmSheet, KIND_ICON, edHead, kebab, openMenu, setScreen } from './ui.js';
+import { openSheet, field, inp, area, dayChips, daysLabel, toast, $, $$, icon, confirmSheet, KIND_ICON, edHead, kebab, openMenu, setScreen, TIME_MASK, PACE_MASK } from './ui.js';
 import { exSearchHTML, wireExSearch } from './forms.js';
 import { loadTaco, tacoReady, searchFoods, findFood, muscleGroupOf, loadExercises, nutrientTotals, TIMED_EXERCISES } from './catalog.js';
 
@@ -229,7 +229,7 @@ export function editRun(id) {
     <section class="ecard">
       ${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
       ${field('Nome (opcional)', inp('title', r.title, 'maxlength="100" placeholder="ex.: Tiros de 800 m"'))}
-      <div class="grid2">${field('Distância total', `<div class="unit"><input name="dist" inputmode="decimal" value="${r.km == null ? '' : unit === 'm' ? Math.round(r.km * 1000) : num(r.km, 3)}" placeholder="–"><select name="unit" aria-label="Unidade"><option ${unit === 'km' ? 'selected' : ''}>km</option><option ${unit === 'm' ? 'selected' : ''}>m</option></select></div>`)}${field('Ritmo-alvo (min/km)', inp('pace', r.pace ? fmtPace(r.pace) : '', 'inputmode="numeric" placeholder="mm:ss (opcional)"'))}</div>
+      <div class="grid2">${field('Distância total', `<div class="unit"><input name="dist" inputmode="decimal" value="${r.km == null ? '' : unit === 'm' ? Math.round(r.km * 1000) : num(r.km, 3)}" placeholder="–"><select name="unit" aria-label="Unidade"><option ${unit === 'km' ? 'selected' : ''}>km</option><option ${unit === 'm' ? 'selected' : ''}>m</option></select></div>`)}${field('Ritmo-alvo (min/km)', inp('pace', r.pace ? fmtPace(r.pace) : '', PACE_MASK + ' placeholder="mm:ss (opcional)"'))}</div>
       <div class="field"><span>Dias da semana</span>${dayChips('days', r.days)}</div>
       ${field('Horário (opcional)', inp('time', r.time || '', 'type="time"'))}
     </section>
@@ -248,16 +248,16 @@ export function editRun(id) {
       <hr>
       <div class="field"><span>Duração</span>${seg('dmode', d.dmode, [['dist', 'Distância'], ['time', 'Tempo'], ...(d.both ? [['both', 'Ambos']] : [])])}</div>
       ${d.dmode !== 'time' ? field('Distância (m)', inp('sdist', d.dist, 'inputmode="numeric" placeholder="ex.: 800"')) : ''}
-      ${d.dmode !== 'dist' ? field('Tempo (mm:ss)', inp('sdur', d.dur, 'inputmode="numeric" placeholder="ex.: 3:00"')) : ''}
+      ${d.dmode !== 'dist' ? field('Tempo (mm:ss)', inp('sdur', d.dur, TIME_MASK + ' placeholder="ex.: 3:00"')) : ''}
     </section>
     <section class="ecard">
-      ${field('Meta de intensidade · ritmo-alvo (min/km)', inp('space', d.pace, 'inputmode="numeric" placeholder="mm:ss (opcional)"'))}
+      ${field('Meta de intensidade · ritmo-alvo (min/km)', inp('space', d.pace, PACE_MASK + ' placeholder="mm:ss (opcional)"'))}
     </section>
     <section class="ecard">
       ${field('Repetições', inp('sreps', d.reps, 'inputmode="numeric"'), 'Mais de 1 forma um bloco intervalado.')}
       ${+d.reps > 1 ? `<div class="field"><span>Recuperação entre repetições</span>${seg('rmode', d.rmode, [['none', 'Nenhuma'], ['dist', 'Distância'], ['time', 'Tempo'], ['both', 'Ambos']])}</div>
       ${d.rmode === 'dist' || d.rmode === 'both' ? field('Recuperação (m)', inp('srecDist', d.recDist, 'inputmode="numeric" placeholder="ex.: 200"')) : ''}
-      ${d.rmode === 'time' || d.rmode === 'both' ? field('Recuperação (mm:ss)', inp('srecDur', d.recDur, 'inputmode="numeric" placeholder="ex.: 1:30"')) : ''}` : ''}
+      ${d.rmode === 'time' || d.rmode === 'both' ? field('Recuperação (mm:ss)', inp('srecDur', d.recDur, TIME_MASK + ' placeholder="ex.: 1:30"')) : ''}` : ''}
     </section>
     <section class="ecard">${field('Observação', area('snote', d.note, 'maxlength="1000" placeholder="Opcional"'))}</section>`;
   };

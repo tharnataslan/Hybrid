@@ -1,6 +1,6 @@
 /* Componentes de interface compartilhados: ícones, cartões, folha inferior (sheet),
    toast com desfazer e confirmação. */
-import { esc, WD_SHORT, WEEK_ORDER } from './util.js';
+import { esc, WD_SHORT, WEEK_ORDER, timeMask } from './util.js';
 
 const P = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
@@ -140,6 +140,26 @@ export const sheetOpen = () => !!sheetClose;
 export const field = (label, input, hint = '') => `<label class="field"><span>${label}</span>${input}${hint ? `<small>${hint}</small>` : ''}</label>`;
 export const inp = (name, value = '', attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
 export const area = (name, value = '', attrs = '') => `<textarea name="${name}" rows="3" ${attrs}>${esc(value ?? '')}</textarea>`;
+
+/* Campos de tempo (data-mask = máximo de dígitos: 6 para h:mm:ss, 4 para mm:ss).
+   Na captura, para que os outros ouvintes já leiam o valor formatado. */
+export const TIME_MASK = 'inputmode="numeric" autocomplete="off" data-mask="6"', PACE_MASK = 'inputmode="numeric" autocomplete="off" data-mask="4"';
+export function installTimeMask(root) {
+  root.addEventListener('input', e => {
+    const x = e.target;
+    if (!x.dataset || !x.dataset.mask) return;
+    const right = x.value.slice(x.selectionStart).replace(/\D/g, '').length; // dígitos à direita do cursor
+    const v = timeMask(x.value, +x.dataset.mask);
+    if (v === x.value) return;
+    x.value = v;
+    let pos = v.length;
+    for (let n = 0; n < right && pos > 0;) if (v[--pos] !== ':') n++;
+    if (e.inputType === 'deleteContentBackward' && v[pos - 1] === ':') pos--;
+    x.setSelectionRange(pos, pos);
+  }, true);
+  // Só minutos: ao sair do campo, "45" aparece como "45:00", para ninguém confundir com segundos.
+  root.addEventListener('change', e => { const x = e.target; if (x.dataset && x.dataset.mask && /^\d{1,2}$/.test(x.value)) x.value += ':00'; }, true);
+}
 
 /* ---------- Toast ---------- */
 let toastT = 0;

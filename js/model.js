@@ -245,6 +245,16 @@ export function lastMonths(todayStr, n) {
 export const linkKey = (date, itemId) => date + '|' + itemId;
 export const findLinked = (list, date, itemId) => list.find(x => x.link === linkKey(date, itemId));
 
+/* Dia desta semana em que uma atividade ainda está pendente: primeiro o atraso mais antigo, depois o próximo dia. */
+export function pendingThisWeek(state, itemId, todayStr) {
+  const ws = weekStart(todayStr);
+  return range(ws, addDays(ws, 6)).find(d => {
+    if (d === todayStr || (d < todayStr && !isTracked(state, d, todayStr))) return false;
+    const v = dayView(state, d);
+    return v.items.some(i => i.id === itemId) && !v.done[itemId] && !findLinked(state.strength, d, itemId);
+  }) || null;
+}
+
 /* ---------- importação do app anterior (Fitness Tracker) ---------- */
 export function fromLegacy(old) {
   const runs = (old.runs || []).filter(r => r && r.id && r.date).map(r => ({

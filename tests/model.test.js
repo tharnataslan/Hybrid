@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePlan, defaultPlan, generateItems, dayView, dayStats, planFor, withNewVersion, effectiveFrom, reapplyPlan, rangeStats, isTracked, fromLegacy, materialize } from '../js/model.js';
+import { normalizePlan, defaultPlan, generateItems, dayView, dayStats, planFor, withNewVersion, effectiveFrom, reapplyPlan, rangeStats, isTracked, fromLegacy, materialize, pendingThisWeek } from '../js/model.js';
 import { blockDistanceM, plannedDistM, runSequence, recoveryMode, parseRecovery, trackDraft } from '../js/editors.js';
 import { mealAction } from '../js/views/food.js';
-import { parseDuration, parsePace, weekStart, addDays, weekday, isValidDate, fmtDuration } from '../js/util.js';
+import { timeMask, parseDuration, parsePace, weekStart, addDays, weekday, isValidDate, fmtDuration } from '../js/util.js';
 
 const MON = '2026-12-14'; // segunda-feira
 const mkState = plan => ({ settings: {}, meta: { startDate: MON }, versions: [{ from: MON, plan: normalizePlan(plan) }], days: {}, runs: [], strength: [] });
@@ -173,4 +173,20 @@ test('gráfico: mostra sequência exata e compacta extremos sem inventar última
   assert.deepEqual(large.seq.slice(-3), ['rec', 'trabalho', 'desaquecimento']);
   assert.equal(large.seq[0], 'aquecimento');
   assert.deepEqual(runSequence([]), { total: 0, seq: [] });
+});
+
+test('tempo digitado só com números (teclado do iPhone)', () => {
+  assert.deepEqual(['', '4', '45', '530', '2830', '10530'].map(x => timeMask(x)), ['', '4', '45', '5:30', '28:30', '1:05:30']);
+  assert.equal(timeMask('28:30'), '28:30'); assert.equal(timeMask('0:45'), '0:45'); assert.equal(timeMask('61234', 4), '61:23');
+  assert.equal(parseDuration(timeMask('2830')), 1710);
+});
+
+test('treino pendente na semana: atraso primeiro, sem concluídos nem dias antes do início', () => {
+  const plan = normalizePlan({ strength: [{ id: 'a', name: 'A', days: [1, 3, 5] }] });
+  const s = { versions: [{ from: '2026-12-01', plan }], days: {}, strength: [], layers: [], meta: { startDate: '2026-12-01' } };
+  assert.equal(pendingThisWeek(s, 'a', '2026-12-22'), '2026-12-21');
+  s.days['2026-12-21'] = { ...dayView(s, '2026-12-21'), done: { a: 1 } };
+  assert.equal(pendingThisWeek(s, 'a', '2026-12-22'), '2026-12-23');
+  assert.equal(pendingThisWeek({ ...s, days: {}, meta: { startDate: '2026-12-22' } }, 'a', '2026-12-22'), '2026-12-23');
+  assert.equal(pendingThisWeek(s, 'x', '2026-12-22'), null);
 });
