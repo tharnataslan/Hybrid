@@ -9,6 +9,7 @@ import { editDay } from '../editors.js';
 import { analyzeImport, catalogExport, MOD_LABEL, MAX_DAYS, MAX_BYTES } from '../importer.js';
 import { loadExercises, loadTaco } from '../catalog.js';
 import { view as todayView } from './dashboard.js';
+import { openSummary } from '../resumo-ui.js';
 
 export const view = { month: null };
 const KINDS = ['meal', 'strength', 'run', 'water', 'habit'];
@@ -55,7 +56,8 @@ export function render() {
         <button class="pi" data-act="goto" data-r="corridas"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>Corridas</b></span>${icon('right', 16)}</button>
         <button class="pi" data-act="goto" data-r="perfil"><span class="kind k-habit">${icon('habit', 15)}</span><span class="pi-b"><b>Hidratação e hábitos</b><span>No Perfil</span></span>${icon('right', 16)}</button>
       </div>`)
-    + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`;
+    + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`
+    + `<button class="btn ghost block" data-act="resumo">${icon('download', 15)} Exportar resumo do mês para o Claude</button>`;
 }
 
 /* ---------- Detalhe de um dia do calendário ---------- */
@@ -191,4 +193,5 @@ on({
   layer: el => openLayer(el.dataset.id),
   goto: el => go(el.dataset.r),
   catexport: () => exportCatalogs(),
+  resumo: () => openSummary(),
 });
