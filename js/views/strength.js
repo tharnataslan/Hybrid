@@ -12,6 +12,7 @@ import { loadExercises, searchExercises, exercisesReady, muscleGroupOf } from '.
 
 export const view = { tab: 'treinar', q: '', ex: null };
 const TABS = [['treinar', 'Treinar'], ['fichas', 'Fichas'], ['historico', 'Registros'], ['evolucao', 'Evolução'], ['biblioteca', 'Biblioteca']];
+const COLOR = 'var(--k-strength)';
 const rr = () => dispatchEvent(new Event('pd:render'));
 
 /* Treinar: abre a sessão do dia (ou outra ficha) para registrar peso e repetições por série. */
@@ -78,14 +79,14 @@ function evolution() {
   const cells = range(addDays(ws, -7 * 11), we).map(d => { const n = state.strength.filter(s => s.date === d).length; return { level: d > t ? null : n ? Math.min(4, 2 + n) : 0, tip: `${fmtShort(d)}: ${d > t ? 'futuro' : n ? n + ' sessão' : 'sem treino'}` }; });
   return kpis
     + card('Evolução por exercício', exs.length ? `<select data-act="change:exsel" class="exsel">${exs.map(e => `<option value="${esc(e.key)}" ${e.key === view.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
-      ${withLoad.length ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), tips: withLoad.map(x => `${num(x.maxLoad, 2)} kg${x.loadReps != null ? ' × ' + x.loadReps : ''}`) })}` : ''}
-      ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep' })}` : ''}`
+      ${withLoad.length ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), tips: withLoad.map(x => `${num(x.maxLoad, 2)} kg${x.loadReps != null ? ' × ' + x.loadReps : ''}`), color: COLOR })}` : ''}
+      ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep', color: COLOR })}` : ''}`
       : empty('Sem dados informados', 'Usa só as cargas e repetições registradas nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento' })
     + card('Recordes pessoais', prs.length ? `<div class="plist">${prs.slice(0, 12).map(p => `<div class="pr"><span class="pi-b"><b>${esc(p.name)}</b><span>${fmtShort(p.date)}</span></span><b class="hval">${num(p.load, 2)}<small>kg${p.reps != null ? ' × ' + p.reps : ''}</small></b></div>`).join('')}</div>` : '<p class="muted sm">Sem cargas registradas.</p>', { sub: 'Maior carga registrada por exercício' })
-    + card('Grupos musculares', grows.length ? hbars(grows) : '<p class="muted sm">Sem séries informadas nos últimos 30 dias.</p>', { sub: 'Séries informadas · 30 dias' })
+    + card('Grupos musculares', grows.length ? hbars(grows, undefined, COLOR) : '<p class="muted sm">Sem séries informadas nos últimos 30 dias.</p>', { sub: 'Séries informadas · 30 dias' })
     + `<details class="card more"><summary>Frequência mensal e consistência</summary>
-      ${columns({ values: M.map(m => strengthIn(state, m.from, m.to).length), labels: M.map(m => fmtMonth(m.key)), fmt: x => x + ' sess.' })}
-      <p class="eyebrow">Sessões por semana · 8 semanas</p>${columns({ values: W.map(w => strengthIn(state, w.from, w.to).length), labels: W.map(w => fmtShort(w.from)), fmt: x => x + ' sess.', labelEvery: 2 })}
+      ${columns({ values: M.map(m => strengthIn(state, m.from, m.to).length), labels: M.map(m => fmtMonth(m.key)), fmt: x => x + ' sess.', color: COLOR })}
+      <p class="eyebrow">Sessões por semana · 8 semanas</p>${columns({ values: W.map(w => strengthIn(state, w.from, w.to).length), labels: W.map(w => fmtShort(w.from)), fmt: x => x + ' sess.', labelEvery: 2, color: COLOR })}
       <p class="eyebrow">Dias com treino · 12 semanas</p>${heat(cells, [1, 2, 3, 4, 5, 6, 0].map(d => WD_LETTER[d]))}
     </details>`;
 }
