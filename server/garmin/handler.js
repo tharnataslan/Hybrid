@@ -15,7 +15,7 @@ const AUTH_TIMEOUT = 8000;
 const SEND_TIMEOUT = 25000;
 
 const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
-const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: HEADERS });
+export const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: HEADERS });
 
 /* Limite simples por instância (melhor esforço; a função pode ter várias instâncias). */
 const buckets = new Map();
@@ -76,7 +76,7 @@ async function authenticate(request, cfg, doFetch) {
   return { ok: true };
 }
 
-async function guard(request, deps, limit) {
+export async function guard(request, deps, limit) {
   const cfg = readConfig(deps.env, deps.expectedConfig);
   if (!cfg.enabled) return { res: reply(503, { state: 'disabled' }) };
   if (!cfg.ready) return { res: reply(503, { state: 'not_configured' }) };
@@ -89,7 +89,7 @@ async function guard(request, deps, limit) {
   return { cfg };
 }
 
-const defaults = () => ({ env: process.env, expectedConfig: globalThis.FIT_CONFIG, fetch: globalThis.fetch, now: Date.now });
+export const defaults = () => ({ env: process.env, expectedConfig: globalThis.FIT_CONFIG, fetch: globalThis.fetch, now: Date.now });
 
 export async function handleStatus(request, deps = defaults()) {
   if (request.method !== 'POST') return reply(405, { state: 'method_not_allowed' });
@@ -98,7 +98,7 @@ export async function handleStatus(request, deps = defaults()) {
   return reply(200, { state: 'ready', contract: GARMIN_CONTRACT, limits: LIMITS });
 }
 
-async function readJson(request) {
+export async function readJson(request) {
   const len = +(request.headers.get('content-length') || 0);
   if (len > MAX_BODY) return { error: 'too_large' };
   if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return { error: 'invalid' };

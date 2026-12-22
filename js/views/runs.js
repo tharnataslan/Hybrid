@@ -23,10 +23,11 @@ function plan() {
 
 function history() {
   const all = [...state.runs].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-  if (!all.length) return card('', empty('Nenhuma corrida registrada', 'Conclua uma corrida no Hoje ou registre uma corrida.', 'run', `<button class="btn soft" data-act="newrun">${icon('plus', 15)} Registrar corrida</button>`));
+  const fromWatch = `<button type="button" class="btn ghost block" data-act="watchruns">${icon('run', 15)} Buscar corridas do relógio</button>`;
+  if (!all.length) return card('', empty('Nenhuma corrida registrada', 'Conclua uma corrida no Hoje ou registre uma corrida.', 'run', `<button class="btn soft" data-act="newrun">${icon('plus', 15)} Registrar corrida</button>`)) + fromWatch;
   const groups = {};
   all.forEach(r => (groups[monthKey(r.date)] ||= []).push(r));
-  return card('Registros', Object.entries(groups).map(([k, rs]) => `<div class="hgroup"><div class="hgroup-h"><span>${fmtMonthLong(k)}</span><span class="muted sm">${num(kmOf(rs))} km · ${rs.length}</span></div>
+  return fromWatch + card('Registros', Object.entries(groups).map(([k, rs]) => `<div class="hgroup"><div class="hgroup-h"><span>${fmtMonthLong(k)}</span><span class="muted sm">${num(kmOf(rs))} km · ${rs.length}</span></div>
     ${rs.map(r => {
       const p = paceOf(r);
       const info = r.km > 0 ? [r.sec ? fmtDuration(r.sec) : '', p ? fmtPace(p) + ' /km' : '', r.hr ? r.hr + ' bpm' : '', r.rpe ? 'esforço ' + r.rpe : '', r.plannedKm ? `planejado ${num(r.plannedKm, 2)} km` : ''].filter(Boolean).join(' · ') : (r.link ? 'concluída conforme planejado · sem dados medidos' : '');
@@ -62,6 +63,7 @@ on({
   rtab: el => { view.tab = el.dataset.k; rr(); },
   // Integração Garmin opcional: carregada só ao tocar; falha aqui não afeta o restante do app.
   garmin: () => import('../garmin/ui.js').then(m => m.openGarmin()).catch(() => toast('Envio para Garmin indisponível. Verifique a conexão.', { kind: 'err' })),
+  watchruns: () => import('../garmin/watch.js').then(m => m.openWatchRuns()).catch(() => toast('Busca indisponível. Verifique a conexão.', { kind: 'err' })),
   runplan: el => editRun(el.dataset.id),
   newrun: () => openRunForm(null),
   editrun: el => { const r = state.runs.find(x => x.id === el.dataset.id); if (r) openRunForm(r); },
