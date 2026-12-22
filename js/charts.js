@@ -61,9 +61,9 @@ export function line({ values, labels, fmt = x => x, tips = null, invert = false
 }
 
 /* Barras horizontais (ranking/composição). rows: [{label, value, text}] */
-export function hbars(rows, max) {
+export function hbars(rows, max, color) {
   const top = max ?? Math.max(...rows.map(r => r.value), 1);
-  return `<div class="hbars">${rows.map(r => `<div class="hb" data-tip="${esc(r.label)}: ${esc(r.text)}"><span class="hb-l">${esc(r.label)}</span><span class="hb-t"><i style="width:${Math.max(r.value > 0 ? 2 : 0, r.value / top * 100)}%"></i></span><span class="hb-v">${esc(r.text)}</span></div>`).join('')}</div>`;
+  return `<div class="hbars"${color ? ` style="--bar:${color}"` : ''}>${rows.map(r => `<div class="hb" data-tip="${esc(r.label)}: ${esc(r.text)}"><span class="hb-l">${esc(r.label)}</span><span class="hb-t"><i style="width:${Math.max(r.value > 0 ? 2 : 0, r.value / top * 100)}%"></i></span><span class="hb-v">${esc(r.text)}</span></div>`).join('')}</div>`;
 }
 
 /* Grade de consistência (semanas x dias). cells: [{date, level 0..4 | null, tip}] em colunas de 7. */

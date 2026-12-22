@@ -19,9 +19,9 @@ import { openImport } from './views/plan.js';
 const ROUTES = {
   dash: { label: 'Hoje', icon: 'home', view: dashboard },
   plano: { label: 'Planejar', icon: 'plan', view: plan },
-  musculacao: { label: 'Musculação', icon: 'dumb', view: strength },
-  corridas: { label: 'Corrida', icon: 'run', view: runs },
-  alimentacao: { label: 'Alimentação', icon: 'meal', view: food },
+  musculacao: { label: 'Musculação', icon: 'dumb', area: 'strength', view: strength },
+  corridas: { label: 'Corrida', icon: 'run', area: 'run', view: runs },
+  alimentacao: { label: 'Alimentação', icon: 'meal', area: 'meal', view: food },
   perfil: { label: 'Perfil', icon: 'user', view: profile },
   ajustes: { label: 'Ajustes', icon: 'gear', view: settings, hidden: true },
 };
@@ -31,7 +31,7 @@ let lastDay = today();
 function renderNav() {
   const cur = nav.route === 'ajustes' ? 'perfil' : nav.route;
   $('#nav').innerHTML = `<div class="brand"><span class="brand-i">${icon('chart', 16, 2.2)}</span><span>Hybrid</span></div>`
-    + Object.entries(ROUTES).filter(([, r]) => !r.hidden).map(([k, r]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('');
+    + Object.entries(ROUTES).filter(([, r]) => !r.hidden).map(([k, r]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}${r.area ? ` data-area="${r.area}"` : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('');
 }
 
 function render(animate = false) {

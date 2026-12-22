@@ -10,6 +10,7 @@ import { editRun } from '../editors.js';
 
 export const view = { tab: 'plano' };
 const TABS = [['plano', 'Plano'], ['historico', 'Registros'], ['evolucao', 'Evolução']];
+const COLOR = 'var(--k-run)';
 const rr = () => dispatchEvent(new Event('pd:render'));
 const plannedKmIn = (from, to) => range(from, to).reduce((s, d) => s + dayView(state, d).items.filter(i => i.kind === 'run').reduce((a, i) => a + (i.km || 0), 0), 0);
 
@@ -46,8 +47,8 @@ function evolution() {
       ${stat('Km na semana', num(km), 'km', pk ? `de ${num(pk)} km planejados` : 'sem distância planejada')}
       ${stat('Corridas', runsIn(state, ws, we).length, '', 'nesta semana')}
     </div>`
-    + card('Km semanais', columns({ values: W.map(w => +kmOf(runsIn(state, w.from, w.to)).toFixed(1)), labels: W.map(w => fmtShort(w.from)), fmt: x => num(x) + ' km', labelEvery: 2 }), { sub: 'Distância registrada · 8 semanas' })
-    + card('Evolução do ritmo', paced.length >= 2 ? line({ values: paced.map(paceOf), labels: paced.map(r => fmtShort(r.date)), fmt: x => fmtPace(x) + ' /km', invert: true, yFmt: fmtPace }) : empty('Poucos dados', 'Registre ao menos 2 corridas com distância e tempo.'), { sub: 'Calculado com distância e tempo informados' })
+    + card('Km semanais', columns({ values: W.map(w => +kmOf(runsIn(state, w.from, w.to)).toFixed(1)), labels: W.map(w => fmtShort(w.from)), fmt: x => num(x) + ' km', labelEvery: 2, color: COLOR }), { sub: 'Distância registrada · 8 semanas' })
+    + card('Evolução do ritmo', paced.length >= 2 ? line({ values: paced.map(paceOf), labels: paced.map(r => fmtShort(r.date)), fmt: x => fmtPace(x) + ' /km', invert: true, yFmt: fmtPace, color: COLOR }) : empty('Poucos dados', 'Registre ao menos 2 corridas com distância e tempo.'), { sub: 'Calculado com distância e tempo informados' })
     + card('Planejado × realizado', vsRows, { sub: 'Últimas 4 semanas' });
 }
 
