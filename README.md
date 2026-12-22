@@ -27,6 +27,9 @@ Contrato oficial em `docs/HYBRID_PROTOCOLO_IMPORTACAO_V1.md`, esquema em `data/i
 - `plano_id + revisao`: mesmo conteúdo não duplica; mesma revisão com conteúdo diferente é conflito; revisão antiga é recusada.
 - Editar uma ficha/refeição/corrida importada cria uma nova camada a partir de hoje (ou amanhã), sem reescrever o passado.
 
+## Resumo do mês para o Claude
+**Planejar → Exportar resumo do mês para o Claude**: escolha o período (padrão: 31 dias até hoje), confira os totais e gere um `.txt` com treinos, cargas, corridas, refeições cumpridas, água, hábitos, medidas e observações. No celular abre o menu de compartilhar; no computador, baixa. Só lê os registros (`js/resumo.js`), não inclui nome, nascimento nem conta, e separa planejado, feito e sem registro.
+
 ## Enviar corridas para Garmin (opcional)
 Aba **Corrida → Enviar corridas para Garmin**: prévia somente leitura das corridas planejadas de um período e envio, após confirmação, ao Intervals.icu (que repassa ao Garmin Connect e ao relógio). Desligada por padrão; a chave fica só no servidor (função na Vercel) e apenas o proprietário autenticado pode enviar. Configuração, uso, desativação e limitações em `docs/GARMIN.md`.
 
@@ -91,6 +94,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - `node tests/relogio.e2e.mjs` — corridas trazidas do relógio com servidor simulado (conferência, sem duplicar, erros).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
 - `node tests/semana.e2e.mjs` — nomes curtos, pranchas por tempo, contador de descanso, resumo da semana e tamanho das áreas de toque.
+- `node tests/resumo.e2e.mjs` — resumo para o Claude: prévia, período, arquivo e compartilhamento, sem alterar os dados.
 - `node tests/correcoes.e2e.mjs` — tempo digitado só com números, confirmação do backup e treino movido para hoje.
 
 ## Limitações conhecidas

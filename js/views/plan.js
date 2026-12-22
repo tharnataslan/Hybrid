@@ -9,6 +9,7 @@ import { editDay } from '../editors.js';
 import { analyzeImport, MOD_LABEL, MAX_DAYS, MAX_BYTES } from '../importer.js';
 import { loadExercises, loadTaco } from '../catalog.js';
 import { view as todayView } from './dashboard.js';
+import { openSummary } from '../resumo-ui.js';
 
 export const view = { month: null };
 const KINDS = ['meal', 'strength', 'run', 'water', 'habit'];
@@ -48,7 +49,8 @@ export function render() {
   return pageHead('Planejar')
     + `<button class="btn primary block lg" data-act="planimport">${icon('upload', 18)} Importar planejamento</button>`
     + calendar(t)
-    + importsList(t);
+    + importsList(t)
+    + `<button class="btn ghost block" data-act="resumo">${icon('download', 15)} Exportar resumo do mês para o Claude</button>`;
 }
 
 /* ---------- Detalhe de um dia do calendário ---------- */
@@ -169,4 +171,5 @@ on({
   calm: el => { view.month = shiftMonth(view.month || monthKey(today()), +el.dataset.n); rr(); },
   calday: el => openDay(el.dataset.d),
   layer: el => openLayer(el.dataset.id),
+  resumo: () => openSummary(),
 });
