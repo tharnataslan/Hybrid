@@ -74,14 +74,16 @@ function evolution() {
   if (!view.ex && exs.length) view.ex = exs[0].key;
   const h = view.ex ? exerciseHistory(state, view.ex) : [];
   const withLoad = h.filter(x => x.maxLoad != null), withReps = h.filter(x => x.maxReps != null);
+  const withTime = h.filter(x => x.maxSec != null);
   const prs = personalRecords(state);
   const W = lastWeeks(t, 8), M = lastMonths(t, 6);
   const cells = range(addDays(ws, -7 * 11), we).map(d => { const n = state.strength.filter(s => s.date === d).length; return { level: d > t ? null : n ? Math.min(4, 2 + n) : 0, tip: `${fmtShort(d)}: ${d > t ? 'futuro' : n ? n + ' sessão' : 'sem treino'}` }; });
   return kpis
     + card('Evolução por exercício', exs.length ? `<select data-act="change:exsel" class="exsel">${exs.map(e => `<option value="${esc(e.key)}" ${e.key === view.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
       ${withLoad.length ? `<p class="eyebrow">Maior carga por sessão (kg)</p>${line({ values: withLoad.map(x => x.maxLoad), labels: withLoad.map(x => fmtShort(x.date)), tips: withLoad.map(x => `${num(x.maxLoad, 2)} kg${x.loadReps != null ? ' × ' + x.loadReps : ''}`), color: COLOR })}` : ''}
-      ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep', color: COLOR })}` : ''}`
-      : empty('Sem dados informados', 'Usa só as cargas e repetições registradas nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento' })
+      ${withReps.length ? `<p class="eyebrow">Mais repetições em uma série</p>${line({ values: withReps.map(x => x.maxReps), labels: withReps.map(x => fmtShort(x.date)), fmt: x => x + ' rep', color: COLOR })}` : ''}
+      ${withTime.length ? `<p class="eyebrow">Maior tempo em uma série (s)</p>${line({ values: withTime.map(x => x.maxSec), labels: withTime.map(x => fmtShort(x.date)), fmt: x => x + ' s', color: COLOR })}` : ''}`
+      : empty('Sem dados informados', 'Usa só as cargas, repetições e tempos registrados nas sessões.'), { sub: 'Somente séries informadas, sem aquecimento' })
     + card('Recordes pessoais', prs.length ? `<div class="plist">${prs.slice(0, 12).map(p => `<div class="pr"><span class="pi-b"><b>${esc(p.name)}</b><span>${fmtShort(p.date)}</span></span><b class="hval">${num(p.load, 2)}<small>kg${p.reps != null ? ' × ' + p.reps : ''}</small></b></div>`).join('')}</div>` : '<p class="muted sm">Sem cargas registradas.</p>', { sub: 'Maior carga registrada por exercício' })
     + card('Grupos musculares', grows.length ? hbars(grows, undefined, COLOR) : '<p class="muted sm">Sem séries informadas nos últimos 30 dias.</p>', { sub: 'Séries informadas · 30 dias' })
     + `<details class="card more"><summary>Frequência mensal e consistência</summary>

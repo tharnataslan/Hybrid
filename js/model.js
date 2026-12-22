@@ -39,7 +39,9 @@ export function normalizeSet(x = {}) {
   const type = SET_TYPES[x.type] ? x.type : 'normal';
   let reps = numOrNull(x.reps, 0, 1000), repsMax = numOrNull(x.repsMax, 0, 1000);
   if (repsMax != null && (reps == null || repsMax <= reps)) repsMax = null;
-  return { id: str(x.id, 96) || uid(), type, reps: reps != null ? Math.round(reps) : null, repsMax: repsMax != null ? Math.round(repsMax) : null, load: numOrNull(x.load, 0, 2000), note: str(x.note, 1000) };
+  // Exercícios de tempo. O campo só existe quando há valor: planos já gravados continuam idênticos.
+  const sec = intOrNull(x.sec, 1, 3600);
+  return { id: str(x.id, 96) || uid(), type, reps: reps != null ? Math.round(reps) : null, repsMax: repsMax != null ? Math.round(repsMax) : null, load: numOrNull(x.load, 0, 2000), note: str(x.note, 1000), ...(sec ? { sec } : {}) };
 }
 export function normalizeExercise(e = {}) {
   return { id: str(e.id, 96) || uid(), ex: str(e.ex, 96) || null, name: str(e.name, 100) || 'Exercício', muscle: str(e.muscle, 60), sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 40).map(normalizeSet) };
@@ -231,6 +233,38 @@ export const runsIn = (state, from, to) => state.runs.filter(r => r.date >= from
 export const strengthIn = (state, from, to) => state.strength.filter(s => s.date >= from && s.date <= to);
 export const kmOf = runs => runs.reduce((s, r) => s + (r.km > 0 ? r.km : 0), 0);
 
+export const plannedKmIn = (state, from, to) => range(from, to).reduce((s, d) => s + dayView(state, d).items.filter(i => i.kind === 'run').reduce((a, i) => a + (i.km || 0), 0), 0);
+
+/* Resumo de uma semana, só com dados informados (nada é estimado).
+   Cargas: melhor série da semana contra a última sessão anterior do mesmo exercício;
+   mais peso, ou o mesmo peso com mais repetições (ou mais tempo), conta como evolução. */
+const beats = (a, b) => {
+  const score = x => [x.maxLoad ?? 0, (x.maxLoad != null ? x.loadReps : x.maxReps) ?? 0, x.maxSec ?? 0];
+  const A = score(a), B = score(b), i = A.findIndex((v, k) => v !== B[k]);
+  return i >= 0 && A[i] > B[i];
+};
+export function weekSummary(state, from, todayStr) {
+  const to = addDays(from, 6), inWeek = x => x.date >= from && x.date <= to;
+  const training = { planned: 0, done: 0, extra: 0 };
+  for (const d of range(from, to)) {
+    if (d <= todayStr && !isTracked(state, d, todayStr)) continue;
+    const t = dayStats(dayView(state, d)).training;
+    training.planned += t.planned; training.done += t.done;
+  }
+  const runs = runsIn(state, from, to), lifts = strengthIn(state, from, to);
+  training.extra = [...runs, ...lifts].filter(r => !r.link).length;
+  const km = { done: kmOf(runs), planned: plannedKmIn(state, from, to), missing: runs.filter(r => !(r.km > 0)).length };
+  const load = { up: 0, compared: 0 };
+  for (const key of new Set(lifts.flatMap(r => (r.log || []).map(exKey)))) {
+    const h = exerciseHistory(state, key), prev = h.filter(x => x.date < from).pop(), cur = h.filter(inWeek);
+    if (!prev || !cur.length) continue;
+    load.compared++;
+    if (cur.some(x => beats(x, prev))) load.up++;
+  }
+  const mean = (a, b) => { const v = (state.measures || []).filter(m => m.date >= a && m.date <= b && m.weight != null).map(m => m.weight); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  return { training, km, load, weight: { mean: mean(from, to), prev: mean(addDays(from, -7), addDays(from, -1)) } };
+}
+
 /* Séries: últimas N semanas (segunda a domingo) e últimos N meses */
 export function lastWeeks(todayStr, n) {
   const ws = weekStart(todayStr);
@@ -268,8 +302,8 @@ export function fromLegacy(old) {
 
 /* ---------- musculação: referências e indicadores (somente dados realmente informados) ---------- */
 export const exKey = e => e.ex || ('nome:' + String(e.name || '').trim().toLowerCase());
-/* Série realizada = marcada como feita e com carga ou repetições informadas. */
-export const isRealSet = st => !!st && st.done && (st.reps != null || st.load != null);
+/* Série realizada = marcada como feita e com carga, repetições ou tempo informados. */
+export const isRealSet = st => !!st && st.done && (st.reps != null || st.load != null || st.sec != null);
 /* Última execução de um exercício, série a série: cada série é comparada com a de mesma
    posição e natureza (aquecimento com aquecimento, trabalho com trabalho). */
 const setGroup = st => st.type === 'warmup' ? 'warmup' : 'work';
@@ -279,7 +313,7 @@ export function previousSets(state, key, beforeDate) {
     const e = r.log.find(x => exKey(x) === key && x.sets.some(isRealSet));
     if (!e) continue;
     const out = { date: r.date, warmup: [], work: [] };
-    for (const st of e.sets) out[setGroup(st)].push(isRealSet(st) ? { load: st.load, reps: st.reps } : null);
+    for (const st of e.sets) out[setGroup(st)].push(isRealSet(st) ? { load: st.load, reps: st.reps, ...(st.sec != null ? { sec: st.sec } : {}) } : null);
     return out;
   }
   return null;
@@ -297,7 +331,8 @@ export function exerciseHistory(state, key) {
     const maxLoad = loads.length ? Math.max(...loads) : null;
     const atMax = work.filter(st => maxLoad != null && st.load === maxLoad && st.reps != null).map(st => st.reps);
     const reps = work.filter(st => st.reps != null).map(st => st.reps);
-    out.push({ date: r.date, name: e.name, maxLoad, loadReps: atMax.length ? Math.max(...atMax) : null, maxReps: reps.length ? Math.max(...reps) : null, sets: work.length });
+    const secs = work.filter(st => st.sec != null).map(st => st.sec);
+    out.push({ date: r.date, name: e.name, maxLoad, loadReps: atMax.length ? Math.max(...atMax) : null, maxReps: reps.length ? Math.max(...reps) : null, ...(secs.length ? { maxSec: Math.max(...secs) } : {}), sets: work.length });
   }
   return out.sort((a, b) => a.date < b.date ? -1 : 1);
 }

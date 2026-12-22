@@ -1,7 +1,7 @@
 /* Corrida — planejamento manual (7 tipos), registros e evolução com dados reais. Sem GPS e sem prescrição. */
 import { state, templatesFor, sourceFor } from '../store.js';
-import { kmOf, runsIn, lastWeeks, dayView, RUN_TYPES } from '../model.js';
-import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonthLong, num, fmtDuration, fmtPace, paceOf, WD_SHORT, weekday, range } from '../util.js';
+import { kmOf, runsIn, lastWeeks, plannedKmIn, RUN_TYPES } from '../model.js';
+import { esc, today, weekStart, addDays, monthKey, fmtShort, fmtMonthLong, num, fmtDuration, fmtPace, paceOf, WD_SHORT, weekday } from '../util.js';
 import { icon, card, stat, pageHead, empty, daysLabel, toast } from '../ui.js';
 import { columns, line } from '../charts.js';
 import { on } from '../nav.js';
@@ -12,7 +12,6 @@ export const view = { tab: 'plano' };
 const TABS = [['plano', 'Plano'], ['historico', 'Registros'], ['evolucao', 'Evolução']];
 const COLOR = 'var(--k-run)';
 const rr = () => dispatchEvent(new Event('pd:render'));
-const plannedKmIn = (from, to) => range(from, to).reduce((s, d) => s + dayView(state, d).items.filter(i => i.kind === 'run').reduce((a, i) => a + (i.km || 0), 0), 0);
 
 function plan() {
   const list = templatesFor('run');
@@ -39,10 +38,10 @@ function history() {
 
 function evolution() {
   const t = today(), ws = weekStart(t), we = addDays(ws, 6);
-  const km = kmOf(runsIn(state, ws, we)), pk = plannedKmIn(ws, we);
+  const km = kmOf(runsIn(state, ws, we)), pk = plannedKmIn(state, ws, we);
   const W = lastWeeks(t, 8);
   const paced = [...state.runs].filter(r => paceOf(r)).sort((a, b) => a.date < b.date ? -1 : 1).slice(-12);
-  const vsRows = W.slice(-4).reverse().map(w => { const real = kmOf(runsIn(state, w.from, w.to)), pl = plannedKmIn(w.from, w.to); return `<div class="kv"><span>Semana de ${fmtShort(w.from)}</span><b>${num(real)} km <span class="muted">/ ${pl ? num(pl) + ' km planejados' : 'sem distância planejada'}</span></b></div>`; }).join('');
+  const vsRows = W.slice(-4).reverse().map(w => { const real = kmOf(runsIn(state, w.from, w.to)), pl = plannedKmIn(state, w.from, w.to); return `<div class="kv"><span>Semana de ${fmtShort(w.from)}</span><b>${num(real)} km <span class="muted">/ ${pl ? num(pl) + ' km planejados' : 'sem distância planejada'}</span></b></div>`; }).join('');
   return `<div class="kpis">
       ${stat('Km na semana', num(km), 'km', pk ? `de ${num(pk)} km planejados` : 'sem distância planejada')}
       ${stat('Corridas', runsIn(state, ws, we).length, '', 'nesta semana')}

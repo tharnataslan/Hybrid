@@ -58,7 +58,8 @@ const order = await p.$$eval('#main section.card', els => els.map(e => [...e.cla
 assert.deepEqual(order, ['sec-meal', 'sec-strength', 'water', 'wgrid']);
 assert.match(await p.locator('.pt-n').innerText(), /0%\s*0 de 3 objetivos/);
 assert.ok(await task('Almoço').isVisible());
-assert.match(await task('Almoço').innerText(), /Arroz, integral, cozido/);
+assert.match(await task('Almoço').innerText(), /Arroz integral/);
+assert.doesNotMatch(await task('Almoço').innerText(), /cozido/, 'nome curto na lista; o completo fica no detalhe');
 await shot('02-hoje');
 await noOverflow('Hoje');
 log('Hoje mostra data, progresso e checklist na ordem definida');

@@ -1,10 +1,11 @@
 /* Hoje — execução em um toque: data, progresso, checklist na ordem
    Alimentação → Musculação → Corrida → Hidratação → Hábitos, e uma grade semanal compacta. */
 import { state, toggleTraining, setDone, addWater, setWater, applyLatestToToday } from '../store.js';
-import { dayView, dayStats, latestPlan, withNewVersion, dayDiffersFromPlanned, plannedFor, findLinked, categoryCell, CATEGORY_LABEL, RUN_TYPES } from '../model.js';
+import { dayView, dayStats, latestPlan, withNewVersion, dayDiffersFromPlanned, plannedFor, findLinked, isRealSet, weekSummary, categoryCell, CATEGORY_LABEL, RUN_TYPES } from '../model.js';
 import { esc, today, addDays, weekStart, WD_SHORT, WEEKDAYS, fmtLong, fmtShort, num, liters, range, fmtDuration, fmtPace, paceOf, weekday } from '../util.js';
 import { icon, toast, KIND_ICON } from '../ui.js';
 import { on, go } from '../nav.js';
+import { shortFood } from '../catalog.js';
 import { openRunLog, openSession, openMealDetail, openWaterAmount, editWaterSettings } from '../forms.js';
 
 export const view = { date: null, pop: null };
@@ -17,13 +18,13 @@ const ordered = (items, v) => [...items.filter(i => !v.done[i.id]), ...items.fil
 function metaOf(v, it) {
   const done = !!v.done[it.id];
   if (it.kind === 'meal') {
-    const foods = (it.foods || []).map(f => f.name).filter(Boolean);
+    const foods = [...new Set((it.foods || []).map(f => shortFood(f.name)).filter(Boolean))];
     const note = v.notes && v.notes[it.id];
     return [foods.length ? foods.slice(0, 3).join(', ') + (foods.length > 3 ? ` +${foods.length - 3}` : '') : it.desc, note ? '“' + note + '”' : ''].filter(Boolean).map(esc).join(' · ');
   }
   if (it.kind === 'strength') {
     const rec = done && findLinked(state.strength, v.date, it.id);
-    const real = rec && Array.isArray(rec.log) ? rec.log.reduce((n, e) => n + e.sets.filter(s => s.done && (s.reps != null || s.load != null)).length, 0) : 0;
+    const real = rec && Array.isArray(rec.log) ? rec.log.reduce((n, e) => n + e.sets.filter(isRealSet).length, 0) : 0;
     const n = (it.exercises || []).length;
     return [n ? `${n} exercício${n > 1 ? 's' : ''}` : '', (it.groups || []).join(', '), real ? `${real} séries registradas` : (done ? 'concluído conforme planejado' : '')].filter(Boolean).map(esc).join(' · ');
   }
@@ -67,6 +68,21 @@ function waterSection(v, editable) {
   </section>`;
 }
 
+/* Números da semana, no mesmo cartão da grade: treinos, km, cargas e peso. */
+function weekNumbers(ws, t) {
+  if (ws > t) return '';
+  const { training: tr, km, load, weight: w } = weekSummary(state, ws, t);
+  const cell = (label, value, hint) => `<div><span>${label}</span><b>${value}</b><small>${hint}</small></div>`;
+  const of = (a, b) => `${a}${b ? `<i> de ${b}</i>` : ''}`;
+  const diff = w.mean != null && w.prev != null ? Math.round((w.mean - w.prev) * 10) / 10 : null;
+  return `<div class="wk">
+    ${cell('Treinos', of(tr.done, tr.planned), tr.extra ? `+${tr.extra} extra${tr.extra > 1 ? 's' : ''}` : tr.planned ? 'feitos' : 'nenhum planejado')}
+    ${cell('Corrida', of(num(km.done), km.planned ? num(km.planned) : '') + '<i> km</i>', km.missing ? `${km.missing} sem distância` : 'registrados')}
+    ${cell('Cargas', load.compared ? of(load.up, load.compared) : '–', load.compared ? 'exercícios evoluíram' : 'sem comparação ainda')}
+    ${cell('Peso médio', w.mean != null ? `${num(w.mean)}<i> kg</i>` : '–', diff != null ? (diff ? `${diff > 0 ? '+' : '−'}${num(Math.abs(diff))} kg na semana` : 'igual à semana anterior') : w.mean != null ? 'nesta semana' : 'sem pesagem')}
+  </div>`;
+}
+
 /* Grade semanal: uma linha por categoria e sete colunas (segunda a domingo). */
 function weekGrid(t, s) {
   const ws = weekStart(s), days = range(ws, addDays(ws, 6));
@@ -85,7 +101,8 @@ function weekGrid(t, s) {
     return `<span class="gc l${lvl}" data-tip="${esc(label + txt)}">${lvl === 0 ? '0' : ''}</span>`;
   };
   return `<section class="card wgrid">
-    <div class="card-h"><h2>Semana</h2><span class="muted sm">realizado / planejado</span></div>
+    <div class="card-h"><h2>Semana</h2><span class="muted sm">${fmtShort(ws)} a ${fmtShort(days[6])}</span></div>
+    ${weekNumbers(ws, t)}
     <div class="wg" style="grid-template-columns:auto repeat(7,1fr)">
       <span></span>${days.map(d => `<button class="wg-d${d === t ? ' today' : ''}${d === s ? ' sel' : ''}" data-act="pick" data-d="${d}" aria-label="${WEEKDAYS[weekday(d)]}"><b>${WD_SHORT[weekday(d)].slice(0, 3)}</b><span>${+d.slice(8)}</span></button>`).join('')}
       ${cats.map(c => `<span class="wg-l"><span class="kind k-${c}">${icon(KIND_ICON[c], 13)}</span></span>${days.map(d => cell(d, c)).join('')}`).join('')}

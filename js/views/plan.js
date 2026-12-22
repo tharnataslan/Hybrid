@@ -49,12 +49,6 @@ export function render() {
     + `<button class="btn primary block lg" data-act="planimport">${icon('upload', 18)} Importar planejamento</button>`
     + calendar(t)
     + importsList(t)
-    + card('Editar manualmente', `<div class="plist">
-        <button class="pi" data-act="goto" data-r="alimentacao"><span class="kind k-meal">${icon('meal', 15)}</span><span class="pi-b"><b>Refeições</b></span>${icon('right', 16)}</button>
-        <button class="pi" data-act="goto" data-r="musculacao"><span class="kind k-strength">${icon('dumb', 15)}</span><span class="pi-b"><b>Fichas de musculação</b></span>${icon('right', 16)}</button>
-        <button class="pi" data-act="goto" data-r="corridas"><span class="kind k-run">${icon('run', 15)}</span><span class="pi-b"><b>Corridas</b></span>${icon('right', 16)}</button>
-        <button class="pi" data-act="goto" data-r="perfil"><span class="kind k-habit">${icon('habit', 15)}</span><span class="pi-b"><b>Hidratação e hábitos</b><span>No Perfil</span></span>${icon('right', 16)}</button>
-      </div>`)
     + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`;
 }
 
@@ -189,6 +183,5 @@ on({
   calm: el => { view.month = shiftMonth(view.month || monthKey(today()), +el.dataset.n); rr(); },
   calday: el => openDay(el.dataset.d),
   layer: el => openLayer(el.dataset.id),
-  goto: el => go(el.dataset.r),
   catexport: () => exportCatalogs(),
 });

@@ -86,6 +86,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - `node tests/storage.e2e.mjs` — falhas de gravação e de abertura do banco (conexão fechada, interrupção, falta de espaço), sem perder nem trocar dados.
 - `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
+- `node tests/semana.e2e.mjs` — nomes curtos, pranchas por tempo, contador de descanso, resumo da semana e tamanho das áreas de toque.
 - `node tests/correcoes.e2e.mjs` — tempo digitado só com números, confirmação do backup e treino movido para hoje.
 
 ## Limitações conhecidas
@@ -94,4 +95,5 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - Sem sincronização, apagar os dados do site no Safari ou desinstalar o app remove o histórico — exporte backups periodicamente.
 - Dias personalizados no futuro guardam a versão completa do dia; uma mudança posterior na rotina padrão não é aplicada a eles (use *Restaurar padrão*).
 - Sem notificações, sem contagem diária de alimentos e sem integrações automáticas, conforme o escopo (envio para Garmin: só manual, opcional, ver `docs/GARMIN.md`).
-- Exercícios de tempo (pranchas): o protocolo v1 não prevê duração; a sessão não registra segundos como repetições (anote na observação). Extensão pendente de aprovação.
+- Exercícios de tempo (pranchas): registrados em segundos na sessão (`sec`). O protocolo de importação 1.0 não prevê duração, então a meta de tempo é definida na ficha, dentro do app, e não vem no arquivo.
+- O contador de descanso não toca som e, no iPhone, não avisa com a tela bloqueada; ao desbloquear, mostra o tempo certo.
