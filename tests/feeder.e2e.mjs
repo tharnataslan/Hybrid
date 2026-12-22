@@ -7,7 +7,6 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.APP_URL || 'http://localhost:3000/', SHOTS = process.argv[2];
 const log = (...a) => console.log('✓', ...a);
 const base = () => JSON.parse(readFileSync(new URL('./fixtures/plano-teste-v1.json', import.meta.url)));
-const LEGEND = 'A = aquecimento · FD = feeder · F = até a falha';
 
 const b = await chromium.launch();
 const ctx = await b.newContext({ ...devices['iPhone 15'], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
@@ -56,8 +55,8 @@ await goto('plano'); await p.click('[data-act=planimport]'); await settle();
 await p.setInputFiles('#imp-file', file(next)); await p.click('#imp-ok'); await settle();
 await openToday();
 const badges = await p.locator('#sheet .exb[data-ei="0"] .set-t').allInnerTexts();
-assert.deepEqual(badges.slice(0, 4), ['A', 'FD', 'FD', '1']);
-assert.equal(await p.locator('#sheet .legend').innerText(), LEGEND);
+assert.deepEqual(badges.slice(0, 4), ['A', '1', '2', '3']);
+assert.equal(await p.locator('#sheet .legend').count(), 0);
 assert.match(await p.locator('#sheet .exb[data-ei="0"] [data-plan]').innerText(), /1× feeder 4–6 rep · 1× feeder 2–4 rep/);
 assert.equal(await p.innerText(S(0, 0, 'prev')), '20 kg × 12');
 assert.equal(await p.locator(S(0, 1, 'prev')).count(), 0, 'feeder não herda carga de outro tipo');
@@ -68,7 +67,7 @@ await fill(2, 200, 3); await fill(3, 42.5, 9); await shot('treinar'); await subm
 const rec = (await strength()).find(r => r.date === '2026-12-21');
 assert.deepEqual(rec.log[0].sets.slice(0, 4).map(s => s.type), ['warmup', 'feeder', 'feeder', 'normal']);
 assert.equal((await strength()).length, 2, 'o registro antigo continua');
-log('feeder aparece como FD, com descanso e último peso próprios');
+log('feeder aparece numerado, com descanso e último peso próprios');
 
 // 3. Evolução: 200 kg no feeder não entram
 await tab('evolucao');
@@ -79,13 +78,16 @@ assert.ok(!main.includes('200')); assert.match(main, /1\s*nesta semana · sem aq
 await tab('historico'); assert.equal(await p.locator('.hrow:has-text("1 séries informadas")').count(), 2);
 log('gráficos, recordes, grupos e contagem ignoram o feeder');
 
-// 4. Ficha: o toque passa por todos os tipos
+// 4. Ficha: feeder numerado; o tipo é escolhido no menu ⋮
 await tab('fichas'); await p.click('[data-act=ficha]:has-text("Treino A")'); await settle();
-const badge = () => p.locator('#sheet .exc:not(.mini) .sbadge').nth(0);
-const seen = [];
-for (let i = 0; i < 5; i++) { seen.push(await badge().innerText()); await badge().click(); await settle(); }
-assert.deepEqual(seen, ['A', 'FD', '1', 'F', 'A']);
-assert.equal(await p.locator('#sheet .legend').innerText(), LEGEND);
+const inFicha = async () => (await p.locator('#sheet .exc:not(.mini) .sbadge').allInnerTexts()).slice(0, 4);
+assert.deepEqual(await inFicha(), ['A', '1', '2', '3']);
+await p.locator('#sheet .exc:not(.mini) .sbadge').nth(1).click(); await settle();
+assert.deepEqual(await inFicha(), ['A', 'F', '1', '2'], 'o toque leva o feeder para F');
+await p.locator('#sheet .exc:not(.mini) [data-setmenu]').nth(1).click(); await settle();
+await p.click('.menu button:has-text("Feeder")'); await settle();
+assert.deepEqual(await inFicha(), ['A', '1', '2', '3']);
+assert.match(await p.locator('#sheet .exc:not(.mini) .sbadge').nth(1).getAttribute('aria-label'), /Feeder/);
 await shot('ficha');
 assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, 'sem rolagem lateral');
 log('ficha edita o tipo feeder');

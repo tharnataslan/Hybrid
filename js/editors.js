@@ -40,8 +40,8 @@ function bindDelete(mod, id, label) {
 const timeField = v => field('Horário (opcional)', inp('time', v || '', 'type="time"'));
 
 /* ---------- Musculação: ficha (editor em tela cheia) ---------- */
-const SET_BADGE = { warmup: 'A', feeder: 'FD', failure: 'F' };
-const SET_CYCLE = { warmup: 'feeder', feeder: 'normal', normal: 'failure', failure: 'warmup' };
+const SET_BADGE = { warmup: 'A', failure: 'F' };
+const SET_CYCLE = { warmup: 'normal', feeder: 'failure', normal: 'failure', failure: 'warmup' };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const crumbOf = (area, mod) => `${area} <span>/</span> ${sourceFor(mod).layer ? 'Planejamento importado' : 'Planejamento'}`;
 export function editStrength(id) {
@@ -49,7 +49,8 @@ export function editStrength(id) {
   const s = src ? clone(src) : { id: '', name: '', groups: [], desc: '', time: '', days: [], exercises: [] };
   const exs = s.exercises;
   const ui = { open: exs.length ? 0 : -1, reorder: false, adding: !exs.length, notes: new Set() };
-  const badge = (e, st, si) => st.type === 'normal' ? String(e.sets.slice(0, si + 1).filter(x => x.type === 'normal').length) : SET_BADGE[st.type];
+  // Feeder e série normal dividem a mesma numeração; o tipo de cada uma está no menu ⋮.
+  const badge = (e, st, si) => SET_BADGE[st.type] || String(e.sets.slice(0, si + 1).filter(x => !SET_BADGE[x.type]).length);
   const goalCell = (e, st) => TIMED_EXERCISES.has(e.ex)
     ? `<input class="cell" data-k="sec" inputmode="numeric" value="${st.sec ?? ''}" placeholder="–" aria-label="Tempo planejado (segundos)">`
     : `<div class="rr"><input class="cell" data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="–" aria-label="Repetições (mínimo ou exato)"><span>a</span><input class="cell" data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="–" aria-label="Repetições (máximo da faixa, opcional)"></div>`;
@@ -67,7 +68,7 @@ export function editStrength(id) {
       <div class="sgrid head"><span>Série</span><span>Carga (kg)</span><span>${TIMED_EXERCISES.has(e.ex) ? 'Tempo (s)' : 'Repetições'}</span><span></span></div>
       ${e.sets.map((st, si) => setRow(e, ei, st, si)).join('')}
       <button type="button" class="btn addbtn" data-addset="${ei}">${icon('plus', 16, 2.2)} Adicionar série</button>
-      <p class="legend">A = aquecimento · FD = feeder · F = até a falha</p>
+      <p class="legend">A = aquecimento · F = até a falha</p>
     </section>`;
   };
   const body = () => `

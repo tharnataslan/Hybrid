@@ -93,12 +93,12 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     }
     return out.map(x => `${x.n}× ${x.t}`).join(' · ');
   };
-  const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'feeder' ? 'FD' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(isPrepSet).length); };
+  const setName = (e, si) => { const s = e.sets[si]; return s.type === 'warmup' ? 'A' : s.type === 'failure' ? 'F' : String(si + 1 - e.sets.slice(0, si).filter(x => x.type === 'warmup').length); };
   const setRow = (e, ei, s, si) => {
     const timed = isTimed(e);
     const pv = prevSet(e, si), pt = pv ? prevText(pv, timed) : '';
     const who = `${esc(e.name)}, série ${si + 1}`;
-    return `<div class="set${s.type === 'warmup' ? ' warm' : s.type === 'feeder' ? ' feed' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
+    return `<div class="set${s.type === 'warmup' ? ' warm' : ''}${s.done ? ' on' : ''}" data-ei="${ei}" data-si="${si}">
       <span class="set-t" title="${SET_TYPES[s.type]}">${setName(e, si)}</span>
       ${pt && editable ? `<button type="button" class="set-p" data-f="prev" aria-label="Repetir o último: ${esc(pt)}. ${who}">${esc(pt)}</button>` : `<span class="set-p">${esc(pt) || '–'}</span>`}
       <input class="set-i" data-f="load" inputmode="decimal" autocomplete="off" placeholder="kg" value="${inputNum(s.load)}" ${dis} aria-label="Peso usado (kg). ${who}">
@@ -121,7 +121,6 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     ${planned ? `<p class="muted sm">${esc(fmtFull(r.date))}${planned.desc ? ' · ' + esc(planned.desc) : ''}</p>` : `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Treino', inp('name', r.name, 'maxlength="100" placeholder="ex.: Treino A" required'))}</div>`}
     ${extra && !log.length && templatesFor('strength').length ? field('Copiar exercícios de uma ficha', `<select data-copyficha><option value="">—</option>${templatesFor('strength').map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`) : ''}
     <p class="set-prog" id="set-prog" aria-live="polite">${progress()}</p>
-    ${log.some(e => e.sets.some(s => s.type === 'feeder')) ? '<p class="legend">A = aquecimento · FD = feeder · F = até a falha</p>' : ''}
     <div id="exlist">${log.map(exBlock).join('') || '<p class="muted sm">Nenhum exercício nesta sessão.</p>'}</div>
     ${editable ? `<details class="addex"><summary>${icon('plus', 14)} Adicionar exercício</summary>${exSearchHTML()}</details>` : ''}
     ${r.exercises ? `<p class="muted sm">Registro anterior: ${esc(r.exercises)}</p>` : ''}

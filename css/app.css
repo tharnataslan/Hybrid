@@ -465,7 +465,6 @@ details.more-in { margin-top: 12px; }
 .set.head, .eset.head { font-size: 11px; color: var(--muted2); font-weight: 650; padding: 0; }
 .set-t { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--line2); font-size: 12px; font-weight: 700; color: var(--text2); }
 .set.warm .set-t { background: var(--warn-bg); color: var(--warn); }
-.set.feed .set-t { background: var(--k-water-bg); color: #075e8e; }
 .set-p { font-size: 12.5px; color: var(--muted); text-align: left; border: 0; background: none; padding: 0; min-height: 44px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-i { min-height: 44px; padding: 7px 4px; font-size: 17px; font-weight: 700; text-align: center; }
 .set-i::placeholder { font-size: 13px; font-weight: 500; color: var(--muted2); }
@@ -561,7 +560,6 @@ span.set-i { font-weight: 500; font-size: 13px; display: grid; place-items: cent
 .sgrid + .sgrid.head { border: 0; }
 .sbadge { height: 44px; border: 0; border-radius: 10px; font-weight: 700; font-size: 15px; background: #eceef1; color: var(--text); }
 .sbadge.t-warmup { background: #f6edd6; color: #8a5a00; }
-.sbadge.t-feeder { background: var(--k-water-bg); color: #075e8e; }
 .sbadge.t-failure { background: #fbe9ea; color: #b42328; }
 .sgrid .cell { text-align: center; font-weight: 700; font-size: 19px; padding: 8px 4px; min-height: 44px; border-radius: 10px; background: var(--field); border-color: var(--field); }
 .sgrid .rr { display: grid; grid-template-columns: 1fr 16px 1fr; align-items: center; gap: 4px; }
