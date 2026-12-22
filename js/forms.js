@@ -2,7 +2,7 @@
    sessão de musculação, corrida, refeição e hidratação. Nada aqui é obrigatório para
    a conclusão rápida, e nada do planejado é convertido em dado realizado. */
 import { state, saveRecord, setDone, deleteRecord, restoreRecord, setNote, addWater, setWater, saveWaterGoal, waterGoalNow, saveSettings, templatesFor } from './store.js';
-import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
+import { dayView, linkKey, findLinked, previousSets, previousFor, exKey, SET_TYPES, isPrepSet, RUN_TYPES, BLOCK_TYPES, isRealSet } from './model.js';
 import { esc, today, isValidDate, parseDuration, fmtDuration, parseNum, fmtPace, fmtShort, num, uid, liters, fmtFull } from './util.js';
 import { openSheet, field, inp, area, toast, $, $$, confirmSheet, closeSheet, icon, TIME_MASK } from './ui.js';
 import { loadExercises, searchExercises, loadTaco, findFood, nutrientTotals, MAIN_NUTRIENTS, TIMED_EXERCISES, TACO_CITATION } from './catalog.js';
@@ -88,7 +88,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
     const out = [];
     for (const s of e.sets) {
       if (s.pReps == null && s.pLoad == null && s.pSec == null) continue;
-      const t = (s.type === 'warmup' ? 'aquec. ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad, sec: s.pSec });
+      const t = (s.type === 'warmup' ? 'aquec. ' : s.type === 'feeder' ? 'feeder ' : '') + setPlanText({ reps: s.pReps, repsMax: s.pRepsMax, load: s.pLoad, sec: s.pSec });
       if (out.length && out[out.length - 1].t === t) out[out.length - 1].n++; else out.push({ t, n: 1 });
     }
     return out.map(x => `${x.n}× ${x.t}`).join(' · ');
@@ -211,7 +211,7 @@ function sessionSheet(r, { planned = null, editable = true, extra = false, isDon
       // O andamento só é apagado depois que a gravação deu certo.
       if (rest) rest.stop();
       if (keep) { dropDraft(draftKey(r)); dispatchEvent(new Event('pd:render')); }
-      const first = log.find(e => e.sets.some(s => isRealSet(s) && s.type !== 'warmup'));
+      const first = log.find(e => e.sets.some(s => isRealSet(s) && !isPrepSet(s)));
       const blank = log.reduce((n, e) => n + e.sets.filter(s => s.done && !isRealSet(s)).length, 0);
       toast((planned && !isDone ? 'Treino salvo e concluído' : 'Treino salvo') + (blank ? ` · ${blank} série${blank > 1 ? 's' : ''} sem valores fora do gráfico` : ''),
         first ? { action: { label: 'Ver gráfico', fn: () => dispatchEvent(new CustomEvent('pd:exchart', { detail: exKey(first) })) } } : {});

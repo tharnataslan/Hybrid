@@ -14,7 +14,9 @@ const RUN_ALIASES = { 'rodagem': 'rodagem_leve', 'rodagem leve': 'rodagem_leve',
 export const runTypeOf = t => { if (!t) return null; if (RUN_TYPES[t]) return t; return RUN_ALIASES[String(t).trim().toLowerCase()] || null; };
 export const runLabel = r => (r.title && r.title.trim()) || RUN_TYPES[r.type] || 'Corrida';
 
-export const SET_TYPES = { warmup: 'Aquecimento', normal: 'Normal', failure: 'Até a falha' };
+export const SET_TYPES = { warmup: 'Aquecimento', feeder: 'Feeder', normal: 'Normal', failure: 'Até a falha' };
+/* Aquecimento e feeder preparam o músculo: ficam fora de séries, gráficos e recordes. */
+export const isPrepSet = st => st.type === 'warmup' || st.type === 'feeder';
 export const MEASURES = { weight: ['Peso', 'kg'], waist: ['Cintura', 'cm'], hip: ['Quadril', 'cm'], chest: ['Tórax', 'cm'], neck: ['Pescoço', 'cm'], arm: ['Braço', 'cm'], thigh: ['Coxa', 'cm'], calf: ['Panturrilha', 'cm'] };
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
@@ -305,14 +307,14 @@ export const exKey = e => e.ex || ('nome:' + String(e.name || '').trim().toLower
 /* Série realizada = marcada como feita e com carga, repetições ou tempo informados. */
 export const isRealSet = st => !!st && st.done && (st.reps != null || st.load != null || st.sec != null);
 /* Última execução de um exercício, série a série: cada série é comparada com a de mesma
-   posição e natureza (aquecimento com aquecimento, trabalho com trabalho). */
-const setGroup = st => st.type === 'warmup' ? 'warmup' : 'work';
+   posição e natureza (aquecimento com aquecimento, feeder com feeder, trabalho com trabalho). */
+const setGroup = st => isPrepSet(st) ? st.type : 'work';
 export function previousSets(state, key, beforeDate) {
   const list = state.strength.filter(r => r.date < beforeDate && Array.isArray(r.log)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   for (const r of list) {
     const e = r.log.find(x => exKey(x) === key && x.sets.some(isRealSet));
     if (!e) continue;
-    const out = { date: r.date, warmup: [], work: [] };
+    const out = { date: r.date, warmup: [], feeder: [], work: [] };
     for (const st of e.sets) out[setGroup(st)].push(isRealSet(st) ? { load: st.load, reps: st.reps, ...(st.sec != null ? { sec: st.sec } : {}) } : null);
     return out;
   }
@@ -325,7 +327,7 @@ export function exerciseHistory(state, key) {
     if (!Array.isArray(r.log)) continue;
     const e = r.log.find(x => exKey(x) === key);
     if (!e) continue;
-    const work = e.sets.filter(st => isRealSet(st) && st.type !== 'warmup');
+    const work = e.sets.filter(st => isRealSet(st) && !isPrepSet(st));
     if (!work.length) continue;
     const loads = work.filter(st => st.load != null).map(st => st.load);
     const maxLoad = loads.length ? Math.max(...loads) : null;
@@ -339,17 +341,17 @@ export function exerciseHistory(state, key) {
 /* Exercícios com registro real: nome e chave */
 export function loggedExercises(state) {
   const m = new Map();
-  for (const r of state.strength) for (const e of r.log || []) if (e.sets.some(st => isRealSet(st) && st.type !== 'warmup')) m.set(exKey(e), e.name);
+  for (const r of state.strength) for (const e of r.log || []) if (e.sets.some(st => isRealSet(st) && !isPrepSet(st))) m.set(exKey(e), e.name);
   return [...m].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 export function personalRecords(state) {
   return loggedExercises(state).map(({ key, name }) => {
     let best = null;
     for (const r of state.strength) for (const e of r.log || []) if (exKey(e) === key) for (const st of e.sets) {
-      if (!isRealSet(st) || st.type === 'warmup' || st.load == null) continue;
+      if (!isRealSet(st) || isPrepSet(st) || st.load == null) continue;
       if (!best || st.load > best.load || (st.load === best.load && (st.reps || 0) > (best.reps || 0))) best = { load: st.load, reps: st.reps, date: r.date };
     }
     return best ? { key, name, ...best } : null;
   }).filter(Boolean).sort((a, b) => a.date < b.date ? 1 : -1);
 }
-export const realSetsIn = (state, from, to) => strengthIn(state, from, to).reduce((n, r) => n + (r.log || []).reduce((m, e) => m + e.sets.filter(st => isRealSet(st) && st.type !== 'warmup').length, 0), 0);
+export const realSetsIn = (state, from, to) => strengthIn(state, from, to).reduce((n, r) => n + (r.log || []).reduce((m, e) => m + e.sets.filter(st => isRealSet(st) && !isPrepSet(st)).length, 0), 0);

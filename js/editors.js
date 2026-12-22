@@ -2,7 +2,7 @@
    Salvam na fonte vigente (rotina semanal ou planejamento importado), sempre a partir
    de hoje (se o dia não começou) ou de amanhã: o passado nunca é reescrito. */
 import { state, saveTemplates, templatesFor, sourceFor, saveDayOverride, resetDay, saveCustomExercise } from './store.js';
-import { dayView, ALL_DAYS, byTime, SET_TYPES, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
+import { dayView, ALL_DAYS, byTime, SET_TYPES, isPrepSet, RUN_TYPES, BLOCK_TYPES, normalizeBlock } from './model.js';
 import { esc, uid, today, fmtFull, fmtShort, parseNum, parsePace, fmtPace, splitList, num, parseDuration, fmtDuration } from './util.js';
 import { openSheet, field, inp, area, dayChips, daysLabel, toast, $, $$, icon, confirmSheet, KIND_ICON, edHead, kebab, openMenu, setScreen, TIME_MASK, PACE_MASK } from './ui.js';
 import { exSearchHTML, wireExSearch } from './forms.js';
@@ -41,7 +41,7 @@ const timeField = v => field('Horário (opcional)', inp('time', v || '', 'type="
 
 /* ---------- Musculação: ficha (editor em tela cheia) ---------- */
 const SET_BADGE = { warmup: 'A', failure: 'F' };
-const SET_CYCLE = { warmup: 'normal', normal: 'failure', failure: 'warmup' };
+const SET_CYCLE = { warmup: 'normal', feeder: 'failure', normal: 'failure', failure: 'warmup' };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const crumbOf = (area, mod) => `${area} <span>/</span> ${sourceFor(mod).layer ? 'Planejamento importado' : 'Planejamento'}`;
 export function editStrength(id) {
@@ -49,7 +49,8 @@ export function editStrength(id) {
   const s = src ? clone(src) : { id: '', name: '', groups: [], desc: '', time: '', days: [], exercises: [] };
   const exs = s.exercises;
   const ui = { open: exs.length ? 0 : -1, reorder: false, adding: !exs.length, notes: new Set() };
-  const badge = (e, st, si) => st.type === 'normal' ? String(e.sets.slice(0, si + 1).filter(x => x.type === 'normal').length) : SET_BADGE[st.type];
+  // Feeder e série normal dividem a mesma numeração; o tipo de cada uma está no menu ⋮.
+  const badge = (e, st, si) => SET_BADGE[st.type] || String(e.sets.slice(0, si + 1).filter(x => !SET_BADGE[x.type]).length);
   const goalCell = (e, st) => TIMED_EXERCISES.has(e.ex)
     ? `<input class="cell" data-k="sec" inputmode="numeric" value="${st.sec ?? ''}" placeholder="–" aria-label="Tempo planejado (segundos)">`
     : `<div class="rr"><input class="cell" data-k="reps" inputmode="numeric" value="${st.reps ?? ''}" placeholder="–" aria-label="Repetições (mínimo ou exato)"><span>a</span><input class="cell" data-k="repsMax" inputmode="numeric" value="${st.repsMax ?? ''}" placeholder="–" aria-label="Repetições (máximo da faixa, opcional)"></div>`;
@@ -98,7 +99,7 @@ export function editStrength(id) {
     $$('[data-openex]', f).forEach(b => b.onclick = () => { readBack(f); ui.open = +b.dataset.openex; rerender(f); });
     $$('[data-mv]', f).forEach(b => b.onclick = () => { const [ei, d] = at(b.dataset.mv); const j = ei + d; if (j < 0 || j >= exs.length) return; readBack(f); [exs[ei], exs[j]] = [exs[j], exs[ei]]; if (ui.open === ei) ui.open = j; else if (ui.open === j) ui.open = ei; rerender(f); });
     $$('[data-stype]', f).forEach(b => b.onclick = () => { readBack(f); const [ei, si] = at(b.dataset.stype); const st = exs[ei].sets[si]; st.type = SET_CYCLE[st.type] || 'normal'; rerender(f); });
-    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), note: '', type: last.type === 'warmup' ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }); rerender(f); });
+    $$('[data-addset]', f).forEach(b => b.onclick = () => { readBack(f); const e = exs[+b.dataset.addset]; const last = e.sets[e.sets.length - 1]; e.sets.push(last ? { ...clone(last), id: uid(), note: '', type: isPrepSet(last) ? 'normal' : last.type } : { id: uid(), type: 'normal', reps: null, repsMax: null, load: null, note: '' }); rerender(f); });
     $$('[data-setmenu]', f).forEach(b => b.onclick = () => {
       readBack(f);
       const [ei, si] = at(b.dataset.setmenu), e = exs[ei], st = e.sets[si];
