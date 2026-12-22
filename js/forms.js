@@ -220,11 +220,11 @@ export function openRunForm(rec = null) {
   const r = rec ? clone(rec) : { id: '', date: today(), title: '', type: 'rodagem_leve', km: null, sec: null, hr: null, rpe: null, notes: '', link: null };
   runSheet(r, { editable: true, extra: !rec });
 }
-function runSheet(r, { planned = null, editable = true, extra = false, isDone = false }) {
+export function runSheet(r, { planned = null, editable = true, extra = false, isDone = false, intro = '', onReady, onSaved }) {
   const dis = editable ? '' : 'disabled';
   const plan = planned ? `<div class="plan-box"><b>${esc(RUN_TYPES[planned.type] || planned.title)}</b><span>${[planned.km ? 'Distância planejada ' + num(planned.km, 2) + ' km' : '', planned.pace ? 'ritmo-alvo ' + fmtPace(planned.pace) + '/km' : ''].filter(Boolean).join(' · ') || 'Sem distância ou ritmo definidos'}</span>${(planned.blocks || []).map(b => `<span>${esc(blockText(b))}</span>`).join('')}${planned.notes ? `<span>${esc(planned.notes)}</span>` : ''}</div>` : '';
   openSheet(extra ? 'Registrar corrida' : esc(r.title || 'Corrida'), `
-    ${plan}
+    ${intro}${plan}
     ${!planned ? `<div class="grid2">${field('Data', inp('date', r.date, 'type="date" required'))}${field('Tipo', `<select name="type">${Object.entries(RUN_TYPES).map(([k, l]) => `<option value="${k}" ${r.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div>${field('Nome', inp('title', r.title, 'maxlength="100" placeholder="Opcional"'))}` : ''}
     <p class="eyebrow">Realizado</p>
     <div class="grid2">${field('Distância (km)', inp('km', r.km ?? '', `inputmode="decimal" placeholder="ex.: 5,2" ${dis}`))}${field('Tempo total', inp('time', r.sec ? fmtDuration(r.sec) : '', `${TIME_MASK} placeholder="ex.: 28:30" ${dis}`))}</div>
@@ -232,11 +232,12 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
     <div class="grid2">${field('FC média (bpm)', inp('hr', r.hr ?? '', `inputmode="numeric" placeholder="Opcional" ${dis}`))}${field('Esforço percebido', `<select name="rpe" ${dis}><option value="">Opcional</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option ${r.rpe === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}</div>
     ${field('Observação', area('notes', r.notes, `maxlength="1000" placeholder="Opcional" ${dis}`))}`, {
     submitLabel: planned && !isDone ? 'Salvar e concluir' : 'Salvar',
-    secondary: r.id && !planned ? `<button type="button" class="btn ghost danger" id="del-rec">Excluir</button>` : '',
+    secondary: r.id && !planned && !intro ? `<button type="button" class="btn ghost danger" id="del-rec">Excluir</button>` : '',
     onOpen: f => {
       const upd = () => { const km = parseNum(f.km.value), s = parseDuration(f.time.value); $('#pace-out').textContent = km > 0 && s > 0 ? `Ritmo calculado: ${fmtPace(s / km)} /km` : ''; };
       f.km.addEventListener('input', upd); f.time.addEventListener('input', upd); upd();
       const d = $('#del-rec'); if (d) d.onclick = () => removeRecord('runs', r.id);
+      if (onReady) onReady(f);
     },
     onSubmit: editable ? async (f, fd) => {
       const date = planned ? r.date : fd.get('date');
@@ -250,6 +251,7 @@ function runSheet(r, { planned = null, editable = true, extra = false, isDone = 
       if (!planned) { out.type = fd.get('type'); out.title = String(fd.get('title') || '').trim() || RUN_TYPES[out.type]; }
       await saveRecord('runs', out);
       toast(planned && !isDone ? 'Corrida salva e concluída' : 'Corrida salva');
+      if (onSaved) onSaved(out);
     } : null,
   });
 }

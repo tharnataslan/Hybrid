@@ -55,6 +55,14 @@ Nenhuma dessas variáveis é lida pelo navegador. A chave do Intervals.icu nunca
 
 Reenviar o mesmo período **atualiza** os mesmos eventos (mesmo identificador), sem duplicar. Se uma nova revisão do plano **reorganizar** as corridas de um dia (trocar a ordem ou mover uma corrida que já estava no dia para outra posição), esse dia fica **bloqueado**, porque o identificador por posição apontaria para um treino diferente: tire o dia do período e ajuste o evento no Intervals.icu manualmente. Só um envio acontece por vez; fechar a janela durante o envio não o cancela nem repete, e o resultado aparece ao reabrir. Nada é apagado no Intervals.icu: se uma corrida sair do plano ou mudar de dia, remova o evento antigo manualmente lá, se quiser.
 
+## 3b. Buscar as corridas feitas (só leitura)
+**Corrida → Registros → Buscar corridas do relógio** lê os últimos 14 dias do Intervals.icu (`POST /api/garmin/runs`, com a mesma proteção do envio) e lista as corridas ainda não trazidas. Ao tocar em uma, a tela de registro abre preenchida com distância, tempo em movimento e FC média; nada é salvo sem confirmação e nada muda no Intervals.icu.
+
+- **Pré-requisito:** no Intervals.icu, *Settings → Connections → Garmin*, a opção de **baixar atividades** precisa estar ligada. Atividades que chegam só pelo Strava vêm sem dados (restrição do Strava); o app avisa quantas são.
+- **Sem duplicar:** cada atividade guarda o seu identificador no registro (`watchId`) e não volta a aparecer. Se já houver uma corrida parecida no dia (distância ou tempo com até 15% de diferença), a sugestão é completar esse registro: o que foi digitado é mantido e só os campos vazios são preenchidos.
+- **Planejada no dia:** a sugestão é concluir a corrida planejada. Em “Salvar como” dá para escolher outra opção.
+- Excluir o registro faz a corrida reaparecer na busca.
+
 ## 4. Desligar, trocar a chave e reativar
 - **Desligar na hora:** mude `HYBRID_GARMIN_ENABLED` para `false` (ou apague) e faça novo deploy. O botão continua no app, mas o servidor recusa qualquer envio. Nenhum dado do Hybrid é apagado. Treinos já enviados continuam no calendário do Intervals.icu/Garmin.
 - **Trocar a chave:** gere uma nova no Intervals.icu, atualize `INTERVALS_API_KEY` na Vercel, faça novo deploy e revogue a antiga.
@@ -72,11 +80,11 @@ Exemplos não são prescrição. Formatos ainda não conferidos no aparelho (ex.
 - Uso pessoal; exige a sincronização na nuvem ativa no aparelho (é ela que identifica o proprietário).
 - Só corridas planejadas e futuras; hoje já iniciado, concluídas e registradas ficam de fora.
 - Envio manual, sempre com prévia e confirmação. Nada é enviado ao importar, salvar, abrir o app ou reconectar.
-- Sem retorno das atividades da Garmin para o Hybrid e sem remoção automática de eventos.
+- Sem busca automática das corridas feitas (só ao tocar) e sem remoção automática de eventos.
 - A recuperação interna dos blocos é guardada pelo app **sem ritmo** (o importador 1.0 não a armazena); por isso ela vai sem alvo, com aviso. O arquivo Garmin gerado pelo Hybrid Coach (`exportar_garmin.py`) continua disponível como alternativa manual quando o plano trouxer esse ritmo.
 - Limites: 100 corridas e 92 dias por envio; até 50 passos por treino e nome com até 90 caracteres (nada é truncado nem dividido automaticamente).
 
 ## Referência técnica
-- Código: `js/garmin/workout.js` (conversão pura, usada no app e no servidor), `js/garmin/plan.js` (leitura somente leitura do planejamento), `js/garmin/ui.js` (folha de envio, carregada sob demanda), `server/garmin/handler.js` e `api/garmin/*.js` (função na Vercel).
+- Código: `js/garmin/workout.js` (conversão pura, usada no app e no servidor), `js/garmin/plan.js` (leitura somente leitura do planejamento), `js/garmin/ui.js` (folha de envio, carregada sob demanda), `server/garmin/handler.js` e `api/garmin/*.js` (função na Vercel). Busca das corridas feitas: `server/garmin/runs.js`, `js/garmin/watch.js` (tela) e `js/garmin/match.js` (regras puras).
 - Identidade: corridas vindas de importação usam `hybrid-import-v1-plano-{data}-{posição}-{hash}`, igual ao `exportar_garmin.py` (SHA-256 de `[plano_id, data, posição]`). Corridas da rotina semanal do app usam `hybrid-app-v1-{data}-{hash}`.
 - Testes: `npm test` (unitários, incluindo paridade com a saída do conversor Python em `tests/fixtures/garmin-python-golden.json`) e `node tests/garmin.e2e.mjs` (interface, com servidor e Supabase simulados).
