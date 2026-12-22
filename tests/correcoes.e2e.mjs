@@ -1,6 +1,7 @@
 /* Tempo sem dois-pontos no teclado, confirmação do backup e treino movido para hoje.
    Uso: app em http://localhost:3000 e `node tests/correcoes.e2e.mjs [pasta-de-screenshots]`. */
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.APP_URL || 'http://localhost:3000/', SHOTS = process.argv[2];
@@ -68,5 +69,18 @@ assert.equal(await p.locator('.task', { hasText: 'Upper' }).count(), 0);
 await p.clock.setFixedTime(new Date('2026-12-30T09:00:00-03:00')); await p.reload(); await p.waitForSelector('.today-h');
 assert.equal(await p.locator('.task', { hasText: 'Upper' }).count(), 1, 'a semana seguinte não muda');
 console.log('✓ treino movido: concluído hoje, sem pendência no dia original, próxima semana igual');
+
+// 4. Catálogos em Ajustes; sem botão de importar do app anterior e registros antigos preservados
+await p.evaluate(async () => { const s = await import('/js/store.js'); await s.importLegacy({ runs: [{ id: 'old', date: '2026-01-05', km: 5, sec: 1500, type: 'Longão' }], log: [{ id: 'oldw', date: '2026-01-06', split: 'A', items: [{ name: 'Supino' }] }] }); });
+await p.evaluate(() => { localStorage.setItem('fit_c_x', '{"runs":[{"id":"old"}],"log":[]}'); });
+await p.reload(); await p.waitForSelector('.today-h');
+await hash('plano'); assert.equal(await p.locator('[data-act=catexport]').count(), 0);
+await hash('ajustes'); assert.doesNotMatch(await p.innerText('body'), /app anterior/i); await shot('4-ajustes');
+const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=catexport]')]);
+assert.match(dl.suggestedFilename(), /^hybrid-catalogos-\d{4}-\d\d-\d\d\.json$/);
+const cat = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+assert.ok(JSON.stringify(cat).length > 10000, 'catálogo completo');
+assert.deepEqual(await st("s => [s.runs, s.strength].map(l => l.filter(x => x.source === 'legacy').length)"), [1, 1]);
+console.log('✓ catálogos exportados em Ajustes, registros do app anterior preservados');
 assert.deepEqual(errs, []);
 await b.close();

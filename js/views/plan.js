@@ -6,7 +6,7 @@ import { esc, today, addDays, monthKey, monthStart, monthEnd, shiftMonth, fmtMon
 import { icon, card, pageHead, openSheet, toast, $, closeSheet, confirmSheet, KIND_ICON } from '../ui.js';
 import { on, go } from '../nav.js';
 import { editDay } from '../editors.js';
-import { analyzeImport, catalogExport, MOD_LABEL, MAX_DAYS, MAX_BYTES } from '../importer.js';
+import { analyzeImport, MOD_LABEL, MAX_DAYS, MAX_BYTES } from '../importer.js';
 import { loadExercises, loadTaco } from '../catalog.js';
 import { view as todayView } from './dashboard.js';
 
@@ -48,8 +48,7 @@ export function render() {
   return pageHead('Planejar')
     + `<button class="btn primary block lg" data-act="planimport">${icon('upload', 18)} Importar planejamento</button>`
     + calendar(t)
-    + importsList(t)
-    + `<button class="btn ghost block" data-act="catexport">${icon('download', 15)} Exportar catálogos para o Claude</button>`;
+    + importsList(t);
 }
 
 /* ---------- Detalhe de um dia do calendário ---------- */
@@ -164,24 +163,10 @@ function openLayer(id) {
   });
 }
 
-async function exportCatalogs() {
-  try {
-    const [ex, taco] = await Promise.all([loadExercises(), loadTaco()]);
-    const data = catalogExport({ exercises: ex.list, customExercises: state.customExercises, taco: taco.list });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-    a.download = `hybrid-catalogos-${today()}.json`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('Catálogos exportados');
-  } catch (e) { toast('Catálogos indisponíveis offline', { kind: 'err' }); }
-}
-
 const rr = () => dispatchEvent(new Event('pd:render'));
 on({
   planimport: () => openImport(),
   calm: el => { view.month = shiftMonth(view.month || monthKey(today()), +el.dataset.n); rr(); },
   calday: el => openDay(el.dataset.d),
   layer: el => openLayer(el.dataset.id),
-  catexport: () => exportCatalogs(),
 });
