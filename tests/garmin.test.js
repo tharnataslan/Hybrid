@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeImport } from '../js/importer.js';
 import { normalizePlan } from '../js/model.js';
-import { convertSession, fmtDistance, fmtTime, fmtPaceTarget, legacyId, appId, batchDigest, sessionShapeErrors, LIMITS, ID_PATTERN } from '../js/garmin/workout.js';
+import { convertSession, fmtDistance, fmtTime, fmtPaceTarget, legacyId, appId, batchDigest, sessionShapeErrors, LIMITS, ID_PATTERN, readableSteps } from '../js/garmin/workout.js';
 import { collectSessions, suggestedRange, wire, blocksOf } from '../js/garmin/plan.js';
 import { handleStatus, handleSend, classify, INTERVALS_URL, MAX_BODY, _resetRateLimit } from '../server/garmin/handler.js';
 
@@ -420,4 +420,10 @@ test('autenticação no cliente: espera sessão, renova status uma vez e nunca r
     for (const [k, desc] of Object.entries(saved)) restore(globalThis, k, desc);
     restore(navigator, 'onLine', online);
   }
+});
+
+test('prévia legível: traduz o texto enviado sem alterá-lo', () => {
+  const raw = '2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown\n- 12.345km intensity=active\n- 1km intensity=warmup';
+  assert.equal(readableSteps(raw), 'Repetir 2×\n400 m a 5:30/km · tiro\n1 min 30 s · recuperação\n\n400 m a 5:30/km · tiro\n\n5 min a 6:30/km · desaquecimento\n12,345 km · corrida\n1 km · aquecimento');
+  assert.equal(readableSteps('linha desconhecida'), 'linha desconhecida');
 });

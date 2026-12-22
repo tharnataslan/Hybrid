@@ -87,7 +87,7 @@ await p.reload(); await p.waitForTimeout(800);
 await openGarmin();
 await p.waitForFunction(() => /Pronto para enviar/.test(document.querySelector('#gm-status').textContent));
 assert.match(await p.textContent('#gm-out'), /Avisos a confirmar/);
-assert.match(await p.textContent('#gm-out'), /2x\s*- 0\.4km 5:30\/km Pace intensity=interval/);
+assert.match(await p.textContent('#gm-out'), /Repetir 2×\s*400 m a 5:30\/km · tiro/);
 assert.ok(await p.isDisabled('#gm-send'), 'avisos materiais pedem confirmação');
 await p.check('#gm-ack'); await settle();
 assert.ok(!(await p.isDisabled('#gm-send')));

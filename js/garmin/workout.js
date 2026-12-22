@@ -123,6 +123,27 @@ export function convertSession(s) {
   return { name, description, steps, expanded, errors, warnings };
 }
 
+/* Somente exibição: traduz o texto enviado ao Intervals.icu para leitura na prévia, linha a linha.
+   Não altera o que é enviado; linhas fora do padrão aparecem como estão. */
+const STEP_LABEL = { warmup: 'aquecimento', active: 'corrida', interval: 'tiro', recovery: 'recuperação', cooldown: 'desaquecimento', other: 'livre' };
+function readableMeasure(t) {
+  let m = /^(\d+)(?:\.(\d+))?km$/.exec(t);
+  if (m) { const meters = +m[1] * 1000 + (m[2] ? +m[2].padEnd(3, '0') : 0); return meters < 1000 ? `${meters} m` : `${String(meters / 1000).replace('.', ',')} km`; }
+  if ((m = /^(\d+)m$/.exec(t))) return `${m[1]} min`;
+  if ((m = /^(\d+)s$/.exec(t))) { const s = +m[1]; return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`; }
+  return null;
+}
+export function readableSteps(description) {
+  return String(description || '').split('\n').map(l => {
+    const rep = /^(\d+)x$/.exec(l);
+    if (rep) return `Repetir ${rep[1]}×`;
+    const m = /^- (\S+)(?: (\d+:\d{2})\/km Pace)? intensity=(\w+)$/.exec(l);
+    const ms = m && readableMeasure(m[1]);
+    if (!ms || !STEP_LABEL[m[3]]) return l;
+    return `${ms}${m[2] ? ` a ${m[2]}/km` : ''} · ${STEP_LABEL[m[3]]}`;
+  }).join('\n');
+}
+
 /* Evento do Intervals.icu (bulk upsert). Data civil sem fuso: nunca converter para UTC. */
 export function toEvent(s, conv) {
   return { category: 'WORKOUT', type: 'Run', start_date_local: s.date + 'T00:00:00', name: conv.name, description: conv.description, external_id: s.id };

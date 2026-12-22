@@ -7,7 +7,7 @@ import { garminSession } from '../sync.js';
 import { esc, today, fmtShort, WD_SHORT, weekday } from '../util.js';
 import { openSheet, closeSheet, toast, $, $$, icon } from '../ui.js';
 import { collectSessions, suggestedRange, firstEligible, wire } from './plan.js';
-import { convertSession, batchDigest, GARMIN_CONTRACT, LIMITS } from './workout.js';
+import { convertSession, batchDigest, readableSteps, GARMIN_CONTRACT, LIMITS } from './workout.js';
 
 let ui = null;          // estado da folha aberta (somente memória; nada é persistido)
 let subscribed = false;
@@ -80,7 +80,7 @@ function render() {
   if (!p) { out.innerHTML = '<p class="muted sm">Montando a prévia…</p>'; return; }
   const sessionsHtml = p.rows.map(({ s, c }) => `<div class="imp-r" style="display:block">
       <div style="display:flex;justify-content:space-between;gap:10px"><span><b>${WD_SHORT[weekday(s.date)]} ${fmtShort(s.date)}</b> · ${esc(s.name)}</span><span class="muted xs">${c.steps} passo${c.steps === 1 ? '' : 's'}</span></div>
-      <pre class="muted xs" style="white-space:pre-wrap;margin:6px 0 0;font:inherit">${esc(c.description || '—')}</pre></div>`).join('');
+      <pre class="muted xs" style="white-space:pre-wrap;margin:6px 0 0;font:inherit">${esc(c.description ? readableSteps(c.description) : '—')}</pre></div>`).join('');
   const choices = p.ambiguous.map(a => `<label class="field"><span>${esc(a.label)}</span>
       <select data-gm-choice="${esc(a.key)}"><option value="">Escolha o que encerra a etapa…</option><option value="distancia" ${ui.choices[a.key] === 'distancia' ? 'selected' : ''}>Distância</option><option value="duracao" ${ui.choices[a.key] === 'duracao' ? 'selected' : ''}>Duração</option></select>
       <small>${esc(a.msg)}. A escolha vale só para o envio; o Hybrid não muda.</small></label>`).join('');
