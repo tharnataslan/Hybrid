@@ -1,7 +1,8 @@
 /* Corridas do relógio × registros do Hybrid (funções puras). O que a pessoa digitou sempre prevalece. */
 import { dayView, linkKey, findLinked } from '../model.js';
 
-const near = (a, b) => a > 0 && b > 0 && Math.abs(a - b) / Math.max(a, b) <= 0.15;
+const near = (a, b) => a > 0 && b > 0 && Math.abs(a - b) / Math.max(a, b) <= 0.25;
+/* A folga cobre o que o plano não soma na distância, como acelerações e trote de recuperação. */
 /* Mesma corrida: distância parecida; sem distância em um dos lados, tempo parecido. */
 const similar = (rec, run) => rec.km > 0 && run.km > 0 ? near(rec.km, run.km) : near(rec.sec, run.sec);
 const isBlank = rec => !(rec.km > 0) && !(rec.sec > 0);

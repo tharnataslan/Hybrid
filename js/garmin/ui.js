@@ -6,7 +6,7 @@ import { state, subscribe } from '../store.js';
 import { garminSession } from '../sync.js';
 import { esc, today, fmtShort, WD_SHORT, weekday } from '../util.js';
 import { openSheet, closeSheet, toast, $, $$, icon } from '../ui.js';
-import { collectSessions, suggestedRange, firstEligible, wire } from './plan.js';
+import { collectSessions, suggestedRange, wire } from './plan.js';
 import { convertSession, batchDigest, readableSteps, GARMIN_CONTRACT, LIMITS } from './workout.js';
 
 let ui = null;          // estado da folha aberta (somente memória; nada é persistido)
@@ -201,7 +201,7 @@ export function openGarmin() {
   ui = { from: r.from, to: r.to, choices: {}, ack: false, status: 'checking', preview: null, result: null, sending: false, waiting: !!inflight, changed: false, seq: 0, statusSeq: 0 };
   if (pendingResult && !inflight) { const out = pendingResult; pendingResult = null; ui.result = resultHtml(out.res, out.total); }
   if (!subscribed) { subscribed = true; subscribe(() => { if (ui && !ui.sending && !ui.waiting && !ui.result && $('#gm-out')) refresh({ changed: true }); }); }
-  const min = firstEligible(state, t);
+  const min = t;
   openSheet('Enviar corridas para Garmin', `<p class="muted sm">Envia as corridas planejadas ao relógio, pelo Intervals.icu. Nada é enviado sem a sua confirmação.</p>
     <div id="gm-status"></div>
     <div class="grid2">

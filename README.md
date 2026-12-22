@@ -91,6 +91,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 - `node tests/e2e.mjs` (com o app servido em `localhost:3000`) — fluxo completo em viewport de iPhone 15: primeira abertura com importação, ordem das seções, conclusão em um toque com desfazer, conclusão rápida sem dados fictícios, registro detalhado sem duplicar, hidratação, grade semanal, reimportação idêntica, persistência, corrida com blocos, biblioteca, edição de ficha importada, TACO, medidas e navegação.
 - `node tests/storage.e2e.mjs` — falhas de gravação e de abertura do banco (conexão fechada, interrupção, falta de espaço), sem perder nem trocar dados.
 - `node tests/garmin.e2e.mjs` — envio para Garmin com servidor e Supabase simulados (prévia, confirmação, estados de erro, offline).
+- `node tests/ida-e-volta.e2e.mjs` — dia de corrida completo com as funções reais do servidor (Intervals.icu simulado).
 - `node tests/relogio.e2e.mjs` — corridas trazidas do relógio com servidor simulado (conferência, sem duplicar, erros).
 - `node tests/sync.e2e.mjs` — sincronização entre dois aparelhos com um Supabase **simulado**.
 - `node tests/semana.e2e.mjs` — nomes curtos, pranchas por tempo, contador de descanso, resumo da semana e tamanho das áreas de toque.
