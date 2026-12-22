@@ -59,7 +59,7 @@ Reenviar o mesmo período **atualiza** os mesmos eventos (mesmo identificador), 
 **Corrida → Registros → Buscar corridas do relógio** lê os últimos 14 dias do Intervals.icu (`POST /api/garmin/runs`, com a mesma proteção do envio) e lista as corridas ainda não trazidas. Ao tocar em uma, a tela de registro abre preenchida com distância, tempo em movimento e FC média; nada é salvo sem confirmação e nada muda no Intervals.icu.
 
 - **Pré-requisito:** no Intervals.icu, *Settings → Connections → Garmin*, a opção de **baixar atividades** precisa estar ligada. Atividades que chegam só pelo Strava vêm sem dados (restrição do Strava); o app avisa quantas são.
-- **Sem duplicar:** cada atividade guarda o seu identificador no registro (`watchId`) e não volta a aparecer. Se já houver uma corrida parecida no dia (distância ou tempo com até 15% de diferença), a sugestão é completar esse registro: o que foi digitado é mantido e só os campos vazios são preenchidos.
+- **Sem duplicar:** cada atividade guarda o seu identificador no registro (`watchId`) e não volta a aparecer. Se já houver uma corrida parecida no dia (distância ou tempo com até 25% de diferença), a sugestão é completar esse registro: o que foi digitado é mantido e só os campos vazios são preenchidos.
 - **Planejada no dia:** a sugestão é concluir a corrida planejada. Em “Salvar como” dá para escolher outra opção.
 - Excluir o registro faz a corrida reaparecer na busca.
 
@@ -78,7 +78,7 @@ Exemplos não são prescrição. Formatos ainda não conferidos no aparelho (ex.
 
 ## 6. Limitações da V1
 - Uso pessoal; exige a sincronização na nuvem ativa no aparelho (é ela que identifica o proprietário).
-- Só corridas planejadas e futuras; hoje já iniciado, concluídas e registradas ficam de fora.
+- Só corridas planejadas de hoje em diante; concluídas e registradas ficam de fora. A de hoje pode ser enviada até a meia-noite, enquanto não for concluída, mesmo com outros itens do dia marcados.
 - Envio manual, sempre com prévia e confirmação. Nada é enviado ao importar, salvar, abrir o app ou reconectar.
 - Sem busca automática das corridas feitas (só ao tocar) e sem remoção automática de eventos.
 - A recuperação interna dos blocos é guardada pelo app **sem ritmo** (o importador 1.0 não a armazena); por isso ela vai sem alvo, com aviso. O arquivo Garmin gerado pelo Hybrid Coach (`exportar_garmin.py`) continua disponível como alternativa manual quando o plano trouxer esse ritmo.

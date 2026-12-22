@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeImport } from '../js/importer.js';
-import { normalizePlan } from '../js/model.js';
+import { normalizePlan, materialize } from '../js/model.js';
 import { convertSession, fmtDistance, fmtTime, fmtPaceTarget, legacyId, appId, batchDigest, sessionShapeErrors, LIMITS, ID_PATTERN, readableSteps } from '../js/garmin/workout.js';
 import { collectSessions, suggestedRange, wire, blocksOf } from '../js/garmin/plan.js';
 import { handleStatus, handleSend, classify, INTERVALS_URL, MAX_BODY, _resetRateLimit } from '../server/garmin/handler.js';
@@ -112,23 +112,31 @@ test('identidade: hash igual ao Python e estável em exportações repetidas', a
   b.sessions.forEach(s => assert.equal(s.id, idsA.get(s.date + s.name), 'período menor não renumera'));
   assert.equal(await batchDigest(a.sessions.map(wire)), await batchDigest(clone(a.sessions).map(wire)));
 });
-test('calendário: passado, hoje iniciado, concluída e registrada não entram', async () => {
+test('calendário: hoje com outros itens marcados entra; passado, concluída e registrada não entram', async () => {
   const state = emptyState(); importInto(state, PLAN);
   const today = '2027-01-05'; // terça: contínuo
   let r = await collectSessions(state, { from: '2027-01-01', to: '2027-01-08', today });
   assert.deepEqual(r.sessions.map(s => s.date), ['2027-01-05', '2027-01-07']);
-  state.days[today] = { date: today, items: [], done: {}, notes: {}, water: 0, waterGoal: 0, custom: false };
+  const id = r.sessions[0].id;
+  const day = materialize(state, today);
+  day.items.push({ id: 'cafe', kind: 'meal', title: 'Café' }); day.done.cafe = 1;
+  state.days[today] = day;
+  assert.equal(suggestedRange(state, today).from, today);
+  r = await collectSessions(state, { from: '2027-01-01', to: '2027-01-08', today });
+  assert.deepEqual(r.sessions.map(s => s.date), ['2027-01-05', '2027-01-07']);
+  assert.equal(r.sessions[0].id, id, 'mesmo evento de antes de iniciar o dia');
+  day.done[day.items.find(i => i.kind === 'run').id] = 1;
   r = await collectSessions(state, { from: '2027-01-01', to: '2027-01-08', today });
   assert.deepEqual(r.sessions.map(s => s.date), ['2027-01-07']);
   // dia futuro materializado com a corrida concluída / registro vinculado
   const tid = 'fixture-garmin:run:tiros';
   state.days['2027-01-07'] = { date: '2027-01-07', items: [{ id: tid, kind: 'run', title: 'Fixture tiros', blocks: [] }], done: { [tid]: true }, notes: {}, water: 0, waterGoal: 0, custom: false };
   r = await collectSessions(state, { from: '2027-01-01', to: '2027-01-08', today });
-  assert.equal(r.sessions.length, 0); assert.equal(r.skipped[0].why, 'concluída');
+  assert.equal(r.sessions.length, 0); assert.equal(r.skipped.at(-1).why, 'concluída');
   delete state.days['2027-01-07'];
   state.runs.push({ id: 'x', date: '2027-01-07', link: '2027-01-07|' + tid });
   r = await collectSessions(state, { from: '2027-01-01', to: '2027-01-08', today });
-  assert.equal(r.sessions.length, 0); assert.equal(r.skipped[0].why, 'já registrada');
+  assert.equal(r.sessions.length, 0); assert.equal(r.skipped.at(-1).why, 'já registrada');
 });
 test('calendário: virada de ano, rotina semanal sem importação e nenhum treino', async () => {
   const state = emptyState();
@@ -426,4 +434,10 @@ test('prévia legível: traduz o texto enviado sem alterá-lo', () => {
   const raw = '2x\n- 0.4km 5:30/km Pace intensity=interval\n- 90s intensity=recovery\n\n- 0.4km 5:30/km Pace intensity=interval\n\n- 5m 6:30/km Pace intensity=cooldown\n- 12.345km intensity=active\n- 1km intensity=warmup';
   assert.equal(readableSteps(raw), 'Repetir 2×\n400 m a 5:30/km · tiro\n1 min 30 s · recuperação\n\n400 m a 5:30/km · tiro\n\n5 min a 6:30/km · desaquecimento\n12,345 km · corrida\n1 km · aquecimento');
   assert.equal(readableSteps('linha desconhecida'), 'linha desconhecida');
+});
+test('calendário: plano importado com o dia já iniciado sugere o período inteiro', () => {
+  const state = emptyState(), today = '2027-01-05';
+  importInto(state, PLAN);
+  const L = state.layers[0]; L.from = '2027-01-06';
+  assert.deepEqual(suggestedRange(state, today), { from: today, to: L.to });
 });

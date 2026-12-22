@@ -61,7 +61,8 @@ function listHtml(data) {
   if (data.state !== 'ok') return `<p class="notice soft" role="status"><span>${esc(MSG[data.state])}</span></p>${['nosync', 'disabled', 'not_configured', 'forbidden'].includes(data.state) ? '' : '<button type="button" class="btn soft block" id="wt-again">Tentar de novo</button>'}`;
   const list = newRuns(state, data.runs);
   return (list.length ? `<div class="plist">${list.map(r => `<button type="button" class="pi" data-run="${esc(r.id)}"><span class="pi-b"><b>${WD_SHORT[weekday(r.date)]} ${fmtShort(r.date)} · ${esc(dataText(r))}</b><span>${esc(hintOf(targetsFor(state, r)[0]))}</span></span>${icon('right', 16)}</button>`).join('')}</div>`
-    : `<p class="notice soft" role="status"><span>${data.runs.length ? 'Todas as corridas deste período já estão no Hybrid.' : 'Nenhuma corrida encontrada neste período.'}</span></p>`)
+    : `<p class="notice soft" role="status"><span>${data.runs.length ? 'Todas as corridas deste período já estão no Hybrid.' : 'Nenhuma corrida encontrada neste período.'}</span></p>
+      <p class="muted sm">Correu agora? Sincronize o relógio com o Garmin Connect, espere alguns minutos e busque de novo.</p><button type="button" class="btn soft block" id="wt-again">Buscar de novo</button>`)
     + (data.hidden > 0 ? `<p class="muted sm">${data.hidden === 1 ? 'Uma atividade veio' : data.hidden + ' atividades vieram'} pelo Strava, que não libera os dados. No Intervals.icu, ligue o Garmin direto em Settings → Connections.</p>` : '');
 }
 

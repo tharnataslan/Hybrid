@@ -7,14 +7,15 @@ import { LIMITS, legacyId, appId } from './workout.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
-/* Primeira data elegível: hoje, se o dia ainda não foi iniciado; senão amanhã (regra do importador). */
-export const firstEligible = (state, today) => state.days[today] ? addDays(today, 1) : today;
+/* A corrida de hoje pode ser enviada enquanto não for concluída nem registrada, mesmo com outros
+   itens do dia já marcados (ex.: o café da manhã). Datas passadas nunca são enviadas. */
 
 /* Período sugerido: da primeira data elegível até o fim do planejamento importado de corrida
    vigente (ou o fim do mês, sem importação). */
 export function suggestedRange(state, today) {
-  const from = firstEligible(state, today);
-  const L = activeLayer(state, from, 'run');
+  const from = today;
+  // Importação feita com o dia já iniciado só vale a partir de amanhã.
+  const L = activeLayer(state, addDays(today, 1), 'run') || activeLayer(state, today, 'run');
   let to = L ? L.to : monthEnd(monthKey(from));
   if (daysBetween(from, to) + 1 > LIMITS.maxRangeDays) to = addDays(from, LIMITS.maxRangeDays - 1);
   return { from, to: to < from ? from : to };
@@ -52,15 +53,14 @@ export function blocksOf(item, choices = {}) {
    Retorna { sessions, skipped, errors, warnings, range }.
    - Data com registro salvo (dia materializado) usa os itens congelados desse dia.
    - Sem registro, usa o planejamento vigente (camadas importadas / rotina semanal).
-   - Exclui passado, hoje já iniciado, corridas marcadas como feitas e com registro vinculado. */
+   - Exclui passado, corridas marcadas como feitas e com registro vinculado. */
 export async function collectSessions(state, { from, to, today, choices = {} }) {
   const errors = [], warnings = [], skipped = [];
   if (!isValidDate(from) || !isValidDate(to)) return { sessions: [], skipped, errors: [{ where: 'período', msg: 'datas inválidas' }], warnings };
   if (to < from) return { sessions: [], skipped, errors: [{ where: 'período', msg: 'o fim é anterior ao início' }], warnings };
   if (daysBetween(from, to) + 1 > LIMITS.maxRangeDays) return { sessions: [], skipped, errors: [{ where: 'período', msg: `máximo de ${LIMITS.maxRangeDays} dias por envio; escolha um período menor` }], warnings };
-  const first = firstEligible(state, today);
-  if (from < first) warnings.push({ where: 'período', msg: from < today ? 'datas passadas não são enviadas' : 'hoje já foi iniciado e não é enviado' });
-  const start = from < first ? first : from;
+  if (from < today) warnings.push({ where: 'período', msg: 'datas passadas não são enviadas' });
+  const start = from < today ? today : from;
   const sessions = [];
   const seen = new Map();
   for (const date of start <= to ? range(start, to) : []) {

@@ -108,7 +108,7 @@ export async function readJson(request) {
 }
 
 /* Data civil do usuário: o servidor roda em UTC; aceita a partir de ontem (UTC) para não recusar
-   o dia local de quem está a oeste de Greenwich. A regra exata (passado/hoje iniciado) é do app. */
+   o dia local de quem está a oeste de Greenwich. A regra exata (passado, concluída ou registrada) é do app. */
 const civilMin = now => new Date(now - 86400000).toISOString().slice(0, 10);
 const civilMax = now => new Date(now + 400 * 86400000).toISOString().slice(0, 10);
 
