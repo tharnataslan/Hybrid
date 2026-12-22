@@ -25,8 +25,8 @@ export function toRun(a) {
     km: m != null ? Math.round(m / 10) / 100 : null, sec: sec != null ? Math.round(sec) : null, hr: hr != null ? Math.round(hr) : null,
   };
 }
-/* Atividades vindas do Strava chegam sem dados: o Strava não permite repassá-los. */
-const isHidden = a => !!a && a.source === 'STRAVA' && !a.type;
+/* Atividades vindas do Strava chegam como um registro vazio (documentação da API do Intervals.icu). */
+const isHidden = a => !!a && !a.type && (!a.source || a.source === 'STRAVA');
 
 export async function handleRuns(request, deps) {
   if (request.method !== 'POST') return reply(405, { state: 'method_not_allowed' });
