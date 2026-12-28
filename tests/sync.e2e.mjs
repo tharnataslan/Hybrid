@@ -58,6 +58,21 @@ await A.reload(); await A.waitForTimeout(1200); await A.goto(BASE + '#dash'); aw
 assert.ok((await A.locator('.task', { hasText: 'Jantar' }).getAttribute('class')).includes('done'), 'A recebeu a marcação de B');
 console.log('✓ alteração de B chegou em A');
 
+// A marca sem ter recebido o que B marcou: as duas marcações ficam, e a água soma
+{
+  const act = (p, name, ml, wait) => p.evaluate(async ([name, ml, wait]) => {
+    const s = await import('/js/store.js'), y = await import('/js/sync.js'), m = await import('/js/model.js');
+    if (wait) await y.syncNow();
+    const it = m.dayView(s.state, '2026-12-14').items.find(i => i.title === name);
+    await s.setDone('2026-12-14', it.id, true); await s.addWater('2026-12-14', ml); await y.syncNow();
+    const v = m.dayView(s.state, '2026-12-14');
+    return { done: v.items.filter(i => v.done[i.id]).map(i => i.title).sort(), water: v.water };
+  }, [name, ml, wait]);
+  await act(B, 'Pós-treino', 500, true);
+  const got = await act(A, 'Café da manhã', 250, false);
+  assert.deepEqual(got, { done: ['Almoço', 'Café da manhã', 'Jantar', 'Pós-treino'], water: 750 });
+  console.log('✓ mesmo dia marcado em dois lugares: as marcações se somam');
+}
 // Banco antigo: planejamento e medida ficam pendentes, mas o treino não fica preso junto
 const save = () => A.evaluate(async () => {
   const s = await import('/js/store.js'), y = await import('/js/sync.js');

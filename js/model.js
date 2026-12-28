@@ -177,6 +177,42 @@ export function materialize(state, date) {
   return JSON.parse(JSON.stringify(rec));
 }
 
+/* ---------- marcações do dia ----------
+   Cada marcação guarda o horário (done) e cada desmarcação também (undone). A água guarda
+   os toques com identificação (waterOps). Assim dois lugares podem mudar o mesmo dia
+   (outro aparelho, widget) e as marcações são somadas em vez de uma apagar a outra. */
+export function markDone(rec, itemId, on, at) {
+  const undone = { ...(rec.undone || {}) };
+  if (on) { rec.done[itemId] = at; delete undone[itemId]; } else { delete rec.done[itemId]; undone[itemId] = at; }
+  if (Object.keys(undone).length) rec.undone = undone; else delete rec.undone;
+}
+export const markedAt = (rec, itemId) => Math.max((rec.done || {})[itemId] || 0, (rec.undone || {})[itemId] || 0);
+export function waterOp(rec, id, ml) {
+  const before = rec.water || 0;
+  rec.water = Math.max(0, Math.round(before + ml));
+  rec.waterOps = [...(rec.waterOps || []), { id, ml: rec.water - before }];
+}
+/* Junta duas versões do mesmo dia: itens e observações da mais nova; marcações e água das duas. */
+export function mergeDay(newer, older) {
+  const out = JSON.parse(JSON.stringify(newer));
+  for (const { id } of out.items) {
+    const a = markedAt(newer, id), b = markedAt(older, id);
+    if (b > a) markDone(out, id, !!(older.done || {})[id], b);
+  }
+  const known = new Set((newer.waterOps || []).map(o => o.id));
+  for (const o of older.waterOps || []) if (!known.has(o.id)) waterOp(out, o.id, o.ml);
+  return out;
+}
+
+/* Registro criado ao marcar um treino sem preencher detalhes, e quando ele ainda está vazio. */
+export function quickRecord(id, date, item) {
+  const link = linkKey(date, item.id);
+  return item.kind === 'run'
+    ? { id, date, title: item.title, type: item.type || null, km: null, sec: null, hr: null, rpe: null, notes: '', link, plannedKm: item.km ?? null, plannedPace: item.pace ?? null, quick: true }
+    : { id, date, name: item.title, groups: [...(item.groups || [])], exercises: '', log: null, minutes: null, notes: '', link, quick: true };
+}
+export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes && r.hr == null && r.rpe == null : !r.exercises && !(r.minutes > 0) && !r.notes && !(r.log && r.log.some(e => e.sets.some(st => st.done || st.reps != null || st.load != null || st.sec != null)));
+
 /* Reaplica o planejamento atual em um dia já iniciado, preservando o que foi marcado. */
 export function reapplyPlanned(rec, planned) {
   const ids = new Set(planned.items.map(i => i.id));

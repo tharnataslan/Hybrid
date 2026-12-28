@@ -56,7 +56,10 @@ Para ativar:
 2. Mantenha `SUPABASE_URL` e a chave **anon/publishable** em `config.js` (nunca a `service_role`).
 3. No app: Ajustes → *Sincronização na nuvem* → entrar com e-mail e senha.
 
-Cada registro é enviado como uma linha; ao abrir o app, ao voltar a ele e alguns segundos após cada alteração, ele recebe as novidades e envia as pendências. Em conflito, vence a alteração mais recente **do registro inteiro**.
+Cada registro é enviado como uma linha; ao abrir o app, ao voltar a ele e alguns segundos após cada alteração, ele recebe as novidades e envia as pendências. Em conflito, vence a alteração mais recente do registro inteiro. No registro do dia, as marcações e a água feitas em lugares diferentes são **somadas** (`mergeDay` em `js/model.js`).
+
+### Widget do iPhone (opcional)
+Um web app não pode ter widget próprio no iOS. `widget/hybrid-widget.js` roda no app gratuito [Scriptable](https://scriptable.app) (1.8 ou mais novo, iOS 17 ou mais novo) e lê e grava o mesmo registro do dia na nuvem, com a conta da sincronização. Instalação em `/widget/`. A senha não é guardada; a sessão fica no Keychain. Toques sem conexão ficam numa fila e são enviados depois. O arquivo é gerado: depois de mudar `js/util.js`, `js/model.js`, `config.js` ou `widget/widget.src.js`, rode `node tools/build-widget.mjs` e copie o código de novo para o Scriptable.
 
 ## Rodar, publicar e instalar
 - Local: `npm start` → http://localhost:3000 (ou qualquer servidor estático na raiz).
@@ -82,6 +85,8 @@ js/sync.js      sincronização opcional (Supabase)
 js/views/*.js   telas (dashboard = Hoje, plan, strength, runs, food, profile, settings)
 data/           catálogos e esquema oficiais
 docs/           protocolo, LEIA-MEs e exemplo
+widget/         widget para o Scriptable e página de instalação
+tools/          gerador do widget
 supabase/schema.sql
 tests/          unitários (node:test) e ponta a ponta (Playwright)
 ```
@@ -100,7 +105,7 @@ tests/          unitários (node:test) e ponta a ponta (Playwright)
 
 ## Limitações conhecidas
 - A sincronização foi testada apenas com um servidor simulado; faça um teste após executar o `schema.sql` no seu projeto.
-- Conflito na sincronização é resolvido por registro: se o mesmo dia for marcado em dois aparelhos offline, prevalece o último a sincronizar.
+- Conflito na sincronização é resolvido por registro: prevalece o último a sincronizar. No dia, marcações e água se somam, mas observações e itens alterados em dois lugares seguem a versão mais nova.
 - Sem sincronização, apagar os dados do site no Safari ou desinstalar o app remove o histórico — exporte backups periodicamente.
 - Dias personalizados no futuro guardam a versão completa do dia; uma mudança posterior na rotina padrão não é aplicada a eles (use *Restaurar padrão*).
 - Sem notificações, sem contagem diária de alimentos e sem integrações automáticas, conforme o escopo (Garmin: envio e busca só manuais, opcionais, ver `docs/GARMIN.md`).

@@ -3,7 +3,7 @@
 import * as db from './db.js';
 import { clearDrafts } from './draft.js';
 import { today, uid, addDays } from './util.js';
-import { normalizePlan, defaultPlan, withNewVersion, effectiveFrom, materialize, reapplyPlanned, plannedFor, linkKey, findLinked, fromLegacy, latestPlan, activeLayer, layerTemplates, withLayerTemplates } from './model.js';
+import { normalizePlan, defaultPlan, withNewVersion, effectiveFrom, markDone as stampDone, waterOp, quickRecord, isEmptyRecord, materialize, reapplyPlanned, plannedFor, findLinked, fromLegacy, latestPlan, activeLayer, layerTemplates, withLayerTemplates } from './model.js';
 
 export const state = { settings: {}, meta: {}, profile: {}, customExercises: [], versions: [], days: {}, runs: [], strength: [], measures: [], layers: [] };
 const listeners = new Set();
@@ -79,19 +79,19 @@ const putDay = rec => ({ store: 'days', put: rec });
 
 export function setDone(date, itemId, on, extra = []) {
   const rec = dayRec(date);
-  if (on) rec.done[itemId] = Date.now(); else delete rec.done[itemId];
+  stampDone(rec, itemId, on, Date.now());
   const ops = [putDay(rec), ...extra.map(x => x.op)];
   return commit(ops, () => { state.days[date] = rec; extra.forEach(x => x.mem()); });
 }
 
 export function addWater(date, ml) {
   const rec = dayRec(date);
-  rec.water = Math.max(0, Math.round((rec.water || 0) + ml));
+  waterOp(rec, uid(), ml);
   return commit([putDay(rec)], () => { state.days[date] = rec; });
 }
 export function setWater(date, ml) {
   const rec = dayRec(date);
-  rec.water = Math.max(0, Math.round(ml));
+  waterOp(rec, uid(), ml - (rec.water || 0));
   return commit([putDay(rec)], () => { state.days[date] = rec; });
 }
 
@@ -282,13 +282,10 @@ export function restoreRecord(store, rec) { return saveRecord(store, rec); }
 export function toggleTraining(date, item, on) {
   const store = item.kind === 'run' ? 'runs' : 'strength';
   const list = state[store];
-  const link = linkKey(date, item.id);
   const existing = findLinked(list, date, item.id);
   const extra = [];
   if (on && !existing) {
-    const rec = store === 'runs'
-      ? { id: uid(), date, title: item.title, type: item.type || null, km: null, sec: null, hr: null, rpe: null, notes: '', link, plannedKm: item.km ?? null, plannedPace: item.pace ?? null, quick: true }
-      : { id: uid(), date, name: item.title, groups: [...(item.groups || [])], exercises: '', log: null, minutes: null, notes: '', link, quick: true };
+    const rec = quickRecord(uid(), date, item);
     extra.push({ op: { store, put: rec }, mem: () => list.push(rec) });
   }
   if (!on && existing && isEmptyRecord(store, existing)) {
@@ -296,7 +293,6 @@ export function toggleTraining(date, item, on) {
   }
   return setDone(date, item.id, on, extra).then(() => findLinked(state[store], date, item.id));
 }
-export const isEmptyRecord = (store, r) => store === 'runs' ? !(r.km > 0) && !(r.sec > 0) && !r.notes && r.hr == null && r.rpe == null : !r.exercises && !(r.minutes > 0) && !r.notes && !(r.log && r.log.some(e => e.sets.some(st => st.done || st.reps != null || st.load != null || st.sec != null)));
 
 /* ---------- backup ---------- */
 export function exportData() {
@@ -340,4 +336,4 @@ export function findLegacyLocal() {
   return out.runs.length || out.log.length ? out : null;
 }
 export async function wipe() { await db.clearAll(); clearDrafts(); await reloadFrom(); }
-export { addDays };
+export { addDays, isEmptyRecord };
