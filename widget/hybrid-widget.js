@@ -634,6 +634,9 @@ const GREEN = Color.dynamic(new Color('#12843c'), new Color('#4ade80')), BLUE = 
 const label = (box, s, font, color = INK) => { const t = box.addText(s); t.font = font; t.textColor = color; t.lineLimit = 1; t.minimumScaleFactor = 0.7; return t; };
 const row = box => { const s = box.addStack(); s.layoutHorizontally(); s.centerAlignContent(); return s; };
 
+/* Nome curto para os tamanhos pequeno e médio: a chave ocupa boa parte da linha. */
+const short = i => i.kind === 'run' ? 'Corrida' : i.title.replace(/\s*\(.*\)\s*$/, '').replace(/^Café da manhã$/i, 'Café') || i.title;
+
 function summary(m) {
   const { rec } = m, water = rec.waterGoal > 0, full = (rec.water || 0) >= rec.waterGoal;
   // Mesma ordem da tela Hoje; na lista curta, o que falta vem primeiro.
@@ -645,21 +648,21 @@ function summary(m) {
 function draw(m, family) {
   const w = new ListWidget();
   const lock = family.startsWith('accessory');
-  if (!lock) { w.backgroundColor = Color.dynamic(new Color('#ffffff'), new Color('#14171b')); w.setPadding(14, 16, 12, 16); }
+  if (!lock) { w.backgroundColor = Color.dynamic(new Color('#ffffff'), new Color('#14171b')); w.setPadding(family === 'medium' ? 10 : 14, 16, family === 'medium' ? 10 : 12, 16); }
   const next = new Date(); next.setHours(24, 0, 5, 0);
   w.refreshAfterDate = new Date(Math.min(Date.now() + 15 * 60000, next.getTime()));
   const say = m.problem === 'login' ? 'Abra o Scriptable e entre na conta' : !m.rec ? 'Sem conexão' : m.empty ? 'Sincronize o Hybrid primeiro' : '';
   if (say) { label(w, 'Hybrid', Font.boldSystemFont(15)); const t = w.addText(say); t.font = Font.systemFont(13); if (!lock) { t.textColor = GRAY; w.addSpacer(); w.addRefreshButton('Atualizar'); } return w; }
   const s = summary(m);
   if (!s.total) { label(w, 'Hoje', Font.boldSystemFont(15)); label(w, 'Nada planejado', Font.systemFont(13), lock ? undefined : GRAY); return w; }
-  const nextItem = s.open[0], nextText = nextItem ? nextItem.title : s.left ? 'Água ' + s.waterText : '';
+  const nextItem = s.open[0], nextText = nextItem ? short(nextItem) : s.left ? 'Água ' + s.waterText : '';
   if (lock) {
     if (family === 'accessoryInline') { w.addText(s.title + (nextText ? ' · ' + nextText : '')); return w; }
     if (family === 'accessoryCircular') { w.addAccessoryWidgetBackground = true; const t = w.addText(s.left ? String(s.left) : 'OK'); t.font = Font.boldSystemFont(22); t.centerAlignText(); return w; }
     const a = w.addText(s.title); a.font = Font.boldSystemFont(15); if (nextText) { const b = w.addText(nextText); b.font = Font.systemFont(14); b.lineLimit = 1; }
     return w;
   }
-  const tick = (box, i) => box.addToggle(i.title, !!m.rec.done[i.id], { id: `t|${m.rec.date}|${i.id}` });
+  const tick = (box, i, title = i.title) => box.addToggle(title, !!m.rec.done[i.id], { id: `t|${m.rec.date}|${i.id}` });
   const drink = (box, ml) => box.addButton((ml < 0 ? '−' : '+') + Math.abs(ml) + ' ml', { id: `w|${m.rec.date}|${ml}` });
   const big = m.buttons[m.buttons.length - 1] || 500;
   const note = m.problem ? 'sem conexão' : '';
@@ -668,7 +671,7 @@ function draw(m, family) {
     label(w, note || 'Hoje', Font.systemFont(13), GRAY);
     label(w, s.title, Font.boldSystemFont(24), s.left ? INK : GREEN);
     w.addSpacer();
-    if (nextItem) { label(w, nextItem.time || '', Font.systemFont(13), GRAY); tick(w, nextItem); }
+    if (nextItem) { label(w, [short(nextItem), nextItem.time].filter(Boolean).join(' · '), Font.systemFont(13), GRAY); tick(w, nextItem, 'Feito'); }
     else if (s.left) { label(w, s.waterText, Font.systemFont(13), BLUE); drink(w, big); }
     return w;
   }
@@ -677,12 +680,12 @@ function draw(m, family) {
   if (note) { head.addSpacer(6); label(head, note, Font.systemFont(12), GRAY); }
   head.addSpacer();
   if (s.water) { label(head, s.waterText, Font.systemFont(13), BLUE); if (family === 'medium') { head.addSpacer(8); drink(head, big); } }
-  w.addSpacer(6);
-  const max = family === 'medium' ? 6 : 8, list = s.items.length > max ? [...s.open, ...s.items.filter(i => m.rec.done[i.id])].slice(0, max) : s.items;
+  w.addSpacer(family === 'medium' ? 4 : 6);
+  const max = family === 'medium' ? 6 : 7, list = s.items.length > max ? [...s.open, ...s.items.filter(i => m.rec.done[i.id])].slice(0, max) : s.items;
   if (family === 'medium') {
     const cols = row(w); cols.topAlignContent();
     const half = Math.ceil(list.length / 2);
-    [list.slice(0, half), list.slice(half)].forEach((part, k) => { if (k) cols.addSpacer(16); const c = cols.addStack(); c.layoutVertically(); part.forEach((i, n) => { if (n) c.addSpacer(2); tick(c, i); }); });
+    [list.slice(0, half), list.slice(half)].forEach((part, k) => { if (k) cols.addSpacer(10); const c = cols.addStack(); c.layoutVertically(); part.forEach((i, n) => { if (n) c.addSpacer(2); tick(c, i, short(i)); }); });
   } else {
     list.forEach((i, n) => { if (n) w.addSpacer(4); tick(w, i); });
     if (s.water) { w.addSpacer(8); const r = row(w); drink(r, -big); r.addSpacer(8); m.buttons.forEach(ml => { drink(r, ml); r.addSpacer(8); }); }

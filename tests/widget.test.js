@@ -87,7 +87,7 @@ test('marcar e desmarcar refeição grava no registro do dia do Hybrid', async (
 
 test('corrida marcada entra no histórico e sai se ainda estiver vazia', async () => {
   const w = world(); w.login();
-  const c = tick(await w.run(), 'Rodagem leve');
+  const c = tick(await w.run(), 'Corrida');
   await w.run({ id: c.id, isOn: true });
   const runs = () => [...w.rows.values()].filter(r => r.store === 'runs' && !r.deleted);
   assert.equal(runs().length, 1); assert.equal(runs()[0].data.link, T + '|r1');
