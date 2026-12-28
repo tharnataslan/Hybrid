@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Widget do Hybrid</title>
+<link rel="stylesheet" href="../css/app.css">
+<style>
+main { max-width: 480px; margin: 0 auto; padding: calc(var(--safe-t) + 28px) 20px 40px; }
+ol { padding-left: 22px; margin: 20px 0; display: grid; gap: 14px; }
+main .btn { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Widget do Hybrid</h1>
+  <p class="sub">Marque o dia na Tela de Início. O que você marca aparece no Hybrid, e o contrário também.</p>
+  <ol>
+    <li>Instale o <a href="https://apps.apple.com/app/scriptable/id1405459188"><b><u>Scriptable</u></b></a>, gratuito.</li>
+    <li>Copie o código no botão abaixo.</li>
+    <li>No Scriptable, toque em <b>+</b>, cole o código e dê o nome <b>Hybrid</b>.</li>
+    <li>Toque em executar e entre com o e-mail e a senha da sincronização do Hybrid.</li>
+    <li>Na Tela de Início, adicione o widget grande do Scriptable. Toque e segure nele, <b>Editar Widget</b>, e escolha <b>Hybrid</b>.</li>
+  </ol>
+  <button class="btn primary" id="copy">Copiar código</button>
+  <p class="sub center" id="msg" role="status"></p>
+</main>
+<script type="module">
+const code = fetch('/widget/hybrid-widget.js', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(); return r.text(); });
+code.catch(() => {});
+const msg = document.getElementById('msg');
+document.getElementById('copy').onclick = async () => {
+  try {
+    // O Safari exige que a cópia comece no próprio toque.
+    if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': code.then(t => new Blob([t], { type: 'text/plain' })) })]);
+    else await navigator.clipboard.writeText(await code);
+    msg.textContent = 'Código copiado.';
+  } catch { msg.textContent = 'Não foi possível copiar. Recarregue a página e tente de novo.'; }
+};
+</script>
+</body>
+</html>

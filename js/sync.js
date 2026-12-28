@@ -4,6 +4,7 @@
    (por registro). Execute supabase/schema.sql no projeto (de novo quando ele mudar). */
 import * as db from './db.js';
 import { state, reloadFrom, subscribe } from './store.js';
+import { mergeDay } from './model.js';
 
 const CFG = globalThis.FIT_CONFIG || {};
 const TABLE = 'pp_records';
@@ -144,12 +145,19 @@ async function runSync() {
       page++;
     }
     const caches = {};
-    const ops = [], seen = [];
+    const ops = [], seen = [], merged = [];
+    const waiting = new Set((await db.outbox()).filter(e => e.store === 'days' && !e.deleted).map(e => String(e.id)));
     for (const r of rows) {
       if (!db.STORES[r.store]) continue;
       if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
-      const all = caches[r.store] ||= Object.fromEntries((await db.getAll(r.store)).map(x => [x[db.STORES[r.store]], x._u || 0]));
-      const lu = all[r.id];
+      const all = caches[r.store] ||= Object.fromEntries((await db.getAll(r.store)).map(x => [x[db.STORES[r.store]], x]));
+      const local = all[r.id], lu = local && (local._u || 0);
+      // Dia alterado aqui e também em outro lugar (outro aparelho ou widget): soma as marcações.
+      if (r.store === 'days' && local && !r.deleted && r.data && lu !== r.client_updated_at && waiting.has(String(r.id))) {
+        const remote = { ...r.data, _u: r.client_updated_at };
+        merged.push({ store: 'days', put: lu > r.client_updated_at ? mergeDay(local, remote) : mergeDay(remote, local) });
+        continue;
+      }
       if (lu !== undefined && lu >= r.client_updated_at) continue; // local é mais recente
       if (lu === undefined && r.deleted) continue;
       ops.push(r.deleted ? { store: r.store, del: r.id } : { store: r.store, put: { ...r.data, _u: r.client_updated_at } });
@@ -158,8 +166,9 @@ async function runSync() {
     if (ops.length) {
       await db.batch(ops, { track: false });
       await db.clearOutbox(seen); // descarta pendências locais mais antigas que a versão remota
-      await reloadFrom();
     }
+    if (merged.length) await db.batch(merged); // continua pendente: a versão somada é enviada em seguida
+    if (ops.length || merged.length) await reloadFrom();
     // 2) PUSH: pendências locais
     const all = await db.outbox();
     const late = e => LATER_STORES.includes(e.store);
